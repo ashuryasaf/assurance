@@ -3,6 +3,7 @@ import { prisma } from "@/lib/db";
 import { getCurrentUser, requireUser, toCurrentUser } from "@/lib/dal";
 import { handleError, ok, parseJSON, err } from "@/lib/api";
 import { isValidIsraeliId, normaliseIsraeliId } from "@/lib/identity/israeli-id";
+import { findUserByIsraeliId } from "@/lib/identity/lookup";
 
 export async function GET() {
   try {
@@ -28,7 +29,7 @@ export async function PATCH(req: Request) {
     if (idNumber) {
       const normalised = normaliseIsraeliId(idNumber);
       if (!normalised || !isValidIsraeliId(normalised)) return err(400, "Invalid Israeli ID number");
-      const taken = await prisma.user.findUnique({ where: { idNumber: normalised } });
+      const taken = await findUserByIsraeliId(normalised);
       if (taken && taken.id !== me.id) return err(409, "ID number already registered");
       idNumber = normalised;
     }

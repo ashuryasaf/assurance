@@ -37,7 +37,7 @@ export async function GET() {
     const totalPremium = roundMoney(activePolicies.reduce((s, p) => s + monthlyPremium(p.premium, p.premiumFrequency), 0));
     const policyDistribution = aggregateByType(activePolicies);
     const monthlyPremiums = premiumsByMonth(policies);
-    const investmentPerformance = snapshotsToSeries(snapshots, totalInvestments);
+    const investmentPerformance = snapshotsToSeries(snapshots, totalInvestments, portfolios);
 
     if (me.role === "client") {
       const last = snapshots.filter((s) => s.clientId === me.id).at(-1);
@@ -136,15 +136,26 @@ function premiumsByMonth(policies: { premium: number; premiumFrequency: string; 
 }
 
 function snapshotsToSeries(
-  snapshots: { capturedAt: Date; totalValue: number }[],
+  snapshots: { clientId: string; capturedAt: Date; totalValue: number }[],
   current: number,
+  portfolios: { clientId: string; totalValue: number }[],
 ) {
   const now = new Date();
+  const clientIds = Array.from(new Set([
+    ...snapshots.map((s) => s.clientId),
+    ...portfolios.map((p) => p.clientId),
+  ]));
   return HE_MONTHS.map((month, i) => {
     const monthEnd = new Date(Date.UTC(now.getUTCFullYear(), i + 1, 0, 23, 59, 59));
-    const inMonth = snapshots.filter((s) => s.capturedAt <= monthEnd);
-    const last = inMonth.at(-1);
-    const value = last ? last.totalValue : i === now.getUTCMonth() ? current : 0;
+    let value = 0;
+    for (const clientId of clientIds) {
+      const last = snapshots.filter((s) => s.clientId === clientId && s.capturedAt <= monthEnd).at(-1);
+      if (last) value += last.totalValue;
+      else if (i === now.getUTCMonth()) {
+        value += portfolios.find((p) => p.clientId === clientId)?.totalValue ?? 0;
+      }
+    }
+    if (clientIds.length === 0 && i === now.getUTCMonth()) value = current;
     return { month, value: roundMoney(value) };
   });
 }

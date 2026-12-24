@@ -16,7 +16,7 @@ export type InstitutionSeed = {
 
 /** Licensed Israeli market participants used for matching imported facts. Reference data, not customer records. */
 export const INSTITUTION_CATALOG: InstitutionSeed[] = [
-  { code: "MIGDAL", nameHe: "מגדל", nameEn: "Migdal", kind: "insurer", aliases: ["מגדל", "migdal", "מגדל ביטוח", "מגדל מקפת"], mislakaCode: "01" },
+  { code: "MIGDAL", nameHe: "מגדל", nameEn: "Migdal", kind: "insurer", aliases: ["מגדל", "migdal", "מגדל ביטוח"], mislakaCode: "01" },
   { code: "HAREL", nameHe: "הראל", nameEn: "Harel", kind: "insurer", aliases: ["הראל", "harel", "הראל ביטוח"], mislakaCode: "02" },
   { code: "CLAL", nameHe: "כלל", nameEn: "Clal", kind: "insurer", aliases: ["כלל", "clal", "כלל ביטוח"], mislakaCode: "03" },
   { code: "PHOENIX", nameHe: "הפניקס", nameEn: "The Phoenix", kind: "insurer", aliases: ["הפניקס", "פניקס", "phoenix", "הפניקס ביטוח"], mislakaCode: "04" },
@@ -64,11 +64,31 @@ export const INSTITUTION_CATALOG: InstitutionSeed[] = [
   { code: "CMISA", nameHe: "רשות שוק ההון", nameEn: "Capital Market Authority", kind: "regulator", aliases: ["רשות שוק ההון", "cmisa"] },
 ];
 
+function containsBounded(haystack: string, needle: string): boolean {
+  const escaped = needle.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  return new RegExp(`(?:^|[^\\p{L}\\p{N}])${escaped}(?:$|[^\\p{L}\\p{N}])`, "u").test(haystack);
+}
+
+function aliasScore(needle: string, alias: string): number {
+  const value = alias.trim().toLowerCase();
+  if (!value) return 0;
+  if (needle === value) return 1000 + value.length;
+  if (value.length >= 2 && containsBounded(needle, value)) return 500 + value.length;
+  if (needle.length >= 4 && containsBounded(value, needle)) return needle.length;
+  return 0;
+}
+
 export function matchInstitution(name: string | null | undefined): InstitutionSeed | undefined {
   if (!name) return undefined;
   const needle = name.trim().toLowerCase();
   if (!needle) return undefined;
-  return INSTITUTION_CATALOG.find((inst) =>
-    inst.aliases.some((alias) => needle.includes(alias.toLowerCase()) || alias.toLowerCase().includes(needle)),
-  );
+  let best: { inst: InstitutionSeed; score: number } | undefined;
+  for (const inst of INSTITUTION_CATALOG) {
+    const aliases = [inst.nameHe, inst.nameEn, inst.code, ...inst.aliases];
+    for (const alias of aliases) {
+      const score = aliasScore(needle, alias);
+      if (score > 0 && (!best || score > best.score)) best = { inst, score };
+    }
+  }
+  return best?.inst;
 }

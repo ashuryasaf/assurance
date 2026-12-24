@@ -1,8 +1,9 @@
 'use client';
 
+import { useAuth } from '@/contexts/AuthContext';
 import { useLanguage } from '@/contexts/LanguageContext';
 import { apiFetch, useApi } from '@/lib/client-api';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 
 type Finding = {
   id?: string;
@@ -28,18 +29,37 @@ type Assessment = {
   findings: Finding[];
 };
 
+type ClientOption = { id: string; firstName: string; lastName: string; idNumber: string };
+
 export default function AssessmentsPage() {
   const { t } = useLanguage();
-  const { data, refresh, error, loading } = useApi<{ assessments: Assessment[] }>('/api/assessments');
+  const { user, canAccess } = useAuth();
+  const isAgent = canAccess('agent');
+  const clientsApi = useApi<{ clients: ClientOption[] }>(isAgent ? '/api/clients' : null);
+  const [clientId, setClientId] = useState('');
+  useEffect(() => {
+    if (!isAgent) return;
+    const first = clientsApi.data?.clients[0]?.id;
+    if (first && !clientId) setClientId(first);
+  }, [isAgent, clientsApi.data, clientId]);
+  const targetId = isAgent ? clientId : user?.id ?? '';
+  const { data, refresh, error, loading } = useApi<{ assessments: Assessment[] }>(
+    targetId ? `/api/assessments?clientId=${encodeURIComponent(targetId)}` : null,
+  );
   const [busy, setBusy] = useState(false);
   const [importError, setImportError] = useState('');
   const assessments = data?.assessments ?? [];
   const latest = assessments[0];
 
   const run = async () => {
+    if (!targetId) return;
     setBusy(true);
     try {
-      await apiFetch('/api/assessments', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
+      await apiFetch('/api/assessments', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ clientId: targetId }),
+      });
       await refresh();
     } finally {
       setBusy(false);
@@ -47,12 +67,13 @@ export default function AssessmentsPage() {
   };
 
   const onImport = async (source: string, file: File | null) => {
-    if (!file) return;
+    if (!file || !targetId) return;
     setBusy(true);
     setImportError('');
     try {
       const form = new FormData();
       form.set('source', source);
+      form.set('clientId', targetId);
       form.set('file', file);
       await apiFetch('/api/assessments/import', { method: 'POST', body: form });
       await refresh();
@@ -77,6 +98,16 @@ export default function AssessmentsPage() {
       )}
 
       <div className="card" style={{ padding: 20, marginBottom: 20 }}>
+        {isAgent && (
+          <label style={{ display: 'block', marginBottom: 12, fontWeight: 700, color: 'var(--primary-800)' }}>
+            {t('selectClient')}
+            <select value={clientId} onChange={(e) => setClientId(e.target.value)} style={{ display: 'block', marginTop: 6, padding: 8, minWidth: 240 }}>
+              {(clientsApi.data?.clients ?? []).map((client) => (
+                <option key={client.id} value={client.id}>{client.firstName} {client.lastName} · {client.idNumber}</option>
+              ))}
+            </select>
+          </label>
+        )}
         <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap', alignItems: 'center' }}>
           <button onClick={run} disabled={busy} style={goldBtn}>{busy ? t('analyzing') : t('runAssessment')}</button>
           {(['maslaka', 'har_bituach', 'gamal_net'] as const).map((source) => (

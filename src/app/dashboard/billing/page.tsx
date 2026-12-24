@@ -12,6 +12,7 @@ type Invoice = {
   amount: number;
   status: string;
   dueDate: string;
+  payments?: { amount: number }[];
 };
 
 type BillingResp = {
@@ -26,13 +27,20 @@ export default function BillingPage() {
   const { data, refresh, error, loading } = useApi<BillingResp>('/api/billing');
   const [busyId, setBusyId] = useState<string | null>(null);
 
+  const remainingOf = (invoice: Invoice) => {
+    const paid = (invoice.payments ?? []).reduce((sum, payment) => sum + payment.amount, 0);
+    return Math.round((invoice.amount - paid) * 100) / 100;
+  };
+
   const pay = async (invoice: Invoice) => {
+    const remaining = remainingOf(invoice);
+    if (remaining <= 0) return;
     setBusyId(invoice.id);
     try {
       await apiFetch('/api/billing', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ invoiceId: invoice.id, amount: invoice.amount, method: 'manual' }),
+        body: JSON.stringify({ invoiceId: invoice.id, amount: remaining, method: 'manual' }),
       });
       await refresh();
     } finally {

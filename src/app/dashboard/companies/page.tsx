@@ -5,6 +5,7 @@ import { useApi } from '@/lib/client-api';
 
 type CompaniesResp = {
   mislakaConfigured: boolean;
+  mislakaTokenPresent?: boolean;
   sources: { source: string; configured: boolean; status: string; lastSyncAt: string | null }[];
   institutions: { id: string; code: string; nameHe: string; nameEn: string; kind: string }[];
 };
@@ -30,7 +31,7 @@ export default function CompaniesPage() {
             </div>
             {s.source === 'maslaka' && (
               <div style={{ fontSize: 12, marginTop: 6 }}>
-                {data?.mislakaConfigured ? t('apiConfigured') : t('apiNotConfigured')}
+                {data?.mislakaTokenPresent ? t('apiConfigured') : t('apiNotConfigured')}
               </div>
             )}
           </div>

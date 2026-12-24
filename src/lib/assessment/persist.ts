@@ -21,18 +21,22 @@ export async function collectClientFacts(clientId: string): Promise<AssessmentFa
   const storedSources = new Set(stored.map((row) => row.source));
 
   for (const p of policies) {
+    const factType =
+      p.type === "pension" ? "pension_account" : p.type === "gemel" || p.type === "kranot" ? "gemel_account" : "insurance_policy";
     facts.push({
       source: "policy",
-      factType: "insurance_policy",
+      factType,
       label: p.policyNumber,
       sourceRef: p.id,
       value: {
         policyNumber: p.policyNumber,
+        accountNumber: p.policyNumber,
         type: p.type,
         provider: p.provider,
         status: p.status,
         premium: p.premium,
         coverageAmount: p.coverageAmount,
+        balance: factType === "insurance_policy" ? undefined : p.coverageAmount,
         startDate: p.startDate.toISOString().slice(0, 10),
         endDate: p.endDate.toISOString().slice(0, 10),
       },
@@ -113,18 +117,20 @@ export async function replaceImportedFacts(
   source: string,
   facts: AssessmentFactInput[],
 ): Promise<number> {
-  await prisma.assessmentFact.deleteMany({ where: { clientId, source } });
-  if (facts.length === 0) return 0;
-  await prisma.assessmentFact.createMany({
-    data: facts.map((fact) => ({
-      clientId,
-      source: fact.source,
-      factType: fact.factType,
-      label: fact.label,
-      value: JSON.stringify(fact.value),
-      sourceRef: fact.sourceRef ?? null,
-      sha256: fact.sha256 ?? sha256Hex(JSON.stringify(fact.value)),
-    })),
+  await prisma.$transaction(async (tx) => {
+    await tx.assessmentFact.deleteMany({ where: { clientId, source } });
+    if (facts.length === 0) return;
+    await tx.assessmentFact.createMany({
+      data: facts.map((fact) => ({
+        clientId,
+        source,
+        factType: fact.factType,
+        label: fact.label,
+        value: JSON.stringify(fact.value),
+        sourceRef: fact.sourceRef ?? null,
+        sha256: fact.sha256 ?? sha256Hex(JSON.stringify(fact.value)),
+      })),
+    });
   });
   return facts.length;
 }

@@ -1,5 +1,6 @@
 import Papa from "papaparse";
 import { matchInstitution } from "@/lib/institutions/catalog";
+import { normaliseIsraeliId } from "@/lib/identity/israeli-id";
 import { roundMoney, safeNumber } from "@/lib/integrity/hash";
 import type { AssessmentFactInput, FactSource } from "./types";
 import type { GamalNetData, HarBituachData, MaslakaData } from "@/lib/types";
@@ -67,6 +68,7 @@ function factFromRow(
   row: Record<string, unknown>,
   source: FactSource,
   sourceRef?: string,
+  rowIndex = 0,
 ): AssessmentFactInput | null {
   const provider = String(row.provider ?? row.company ?? row.fundName ?? "").trim();
   const policyNumber = String(row.policyNumber ?? row.accountNumber ?? "").trim();
@@ -85,10 +87,11 @@ function factFromRow(
   return {
     source,
     factType,
-    label: policyNumber || productType || provider || "imported-row",
-    sourceRef,
+    label: policyNumber || `${productType || "row"}:${provider || "unknown"}:${row.balance ?? row.premium ?? rowIndex}:${rowIndex}`,
+    sourceRef: sourceRef ? `${sourceRef}:${rowIndex}` : String(rowIndex),
     value: {
       ...row,
+      idNumber: normaliseIsraeliId(String(row.idNumber ?? "")) ?? row.idNumber,
       provider: matched?.nameHe ?? provider,
       institutionCode: matched?.code ?? null,
       premium: row.premium != null ? roundMoney(safeNumber(row.premium)) : undefined,
@@ -101,11 +104,11 @@ function factFromRow(
 }
 
 export function factsFromMaslaka(data: MaslakaData, sourceRef?: string): AssessmentFactInput[] {
-  return (data.pensionFunds ?? []).map((fund) => ({
+  return (data.pensionFunds ?? []).map((fund, index) => ({
     source: "maslaka" as const,
     factType: "pension_account" as const,
-    label: fund.accountNumber || fund.fundName,
-    sourceRef,
+    label: fund.accountNumber || `${fund.fundName}:${index}`,
+    sourceRef: sourceRef ? `${sourceRef}:${index}` : String(index),
     value: {
       ...fund,
       provider: matchInstitution(fund.provider)?.nameHe ?? fund.provider,
@@ -115,11 +118,11 @@ export function factsFromMaslaka(data: MaslakaData, sourceRef?: string): Assessm
 }
 
 export function factsFromHarBituach(data: HarBituachData, sourceRef?: string): AssessmentFactInput[] {
-  return (data.policies ?? []).map((policy) => ({
+  return (data.policies ?? []).map((policy, index) => ({
     source: "har_bituach" as const,
     factType: "insurance_policy" as const,
-    label: policy.policyNumber,
-    sourceRef,
+    label: policy.policyNumber || `policy:${index}`,
+    sourceRef: sourceRef ? `${sourceRef}:${index}` : String(index),
     value: {
       ...policy,
       provider: matchInstitution(policy.company)?.nameHe ?? policy.company,
@@ -129,11 +132,11 @@ export function factsFromHarBituach(data: HarBituachData, sourceRef?: string): A
 }
 
 export function factsFromGamalNet(data: GamalNetData, sourceRef?: string): AssessmentFactInput[] {
-  return (data.accounts ?? []).map((account) => ({
+  return (data.accounts ?? []).map((account, index) => ({
     source: "gamal_net" as const,
     factType: "gemel_account" as const,
-    label: account.accountName,
-    sourceRef,
+    label: account.accountName || `account:${index}`,
+    sourceRef: sourceRef ? `${sourceRef}:${index}` : String(index),
     value: {
       ...account,
       provider: matchInstitution(account.provider)?.nameHe ?? account.provider,
@@ -157,15 +160,15 @@ export function parseRegulatoryPayload(
 
   const obj = asRecord(raw);
   if (obj) {
-    if (Array.isArray(obj.pensionFunds)) {
+    if (Array.isArray(obj.pensionFunds) && (source === "maslaka" || source === "mislaka_api")) {
       const snapshot = raw as MaslakaData;
       return { facts: factsFromMaslaka(snapshot, sourceRef), snapshot };
     }
-    if (Array.isArray(obj.policies) && source !== "maslaka") {
+    if (Array.isArray(obj.policies) && source === "har_bituach") {
       const snapshot = raw as HarBituachData;
       return { facts: factsFromHarBituach(snapshot, sourceRef), snapshot };
     }
-    if (Array.isArray(obj.accounts)) {
+    if (Array.isArray(obj.accounts) && source === "gamal_net") {
       const snapshot = raw as GamalNetData;
       return { facts: factsFromGamalNet(snapshot, sourceRef), snapshot };
     }
@@ -174,7 +177,7 @@ export function parseRegulatoryPayload(
       const facts = rows
         .map((row) => asRecord(row))
         .filter((row): row is Record<string, unknown> => !!row)
-        .map((row) => factFromRow(normaliseRow(row), source, sourceRef))
+        .map((row, index) => factFromRow(normaliseRow(row), source, sourceRef, index))
         .filter((f): f is AssessmentFactInput => !!f);
       return { facts, snapshot: snapshotFromFacts(facts, source) };
     }
@@ -184,7 +187,7 @@ export function parseRegulatoryPayload(
     const facts = raw
       .map((row) => asRecord(row))
       .filter((row): row is Record<string, unknown> => !!row)
-      .map((row) => factFromRow(normaliseRow(row), source, sourceRef))
+      .map((row, index) => factFromRow(normaliseRow(row), source, sourceRef, index))
       .filter((f): f is AssessmentFactInput => !!f);
     return { facts, snapshot: snapshotFromFacts(facts, source) };
   }
@@ -203,7 +206,7 @@ function normaliseRow(row: Record<string, unknown>): Record<string, unknown> {
 function parseTabular(text: string, source: FactSource, sourceRef?: string) {
   const parsed = Papa.parse<Record<string, unknown>>(text, { header: true, skipEmptyLines: true });
   const facts = (parsed.data ?? [])
-    .map((row) => factFromRow(normaliseRow(row), source, sourceRef))
+    .map((row, index) => factFromRow(normaliseRow(row), source, sourceRef, index))
     .filter((f): f is AssessmentFactInput => !!f);
   return { facts, snapshot: snapshotFromFacts(facts, source) };
 }

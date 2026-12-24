@@ -43,7 +43,7 @@ export async function syncPolicyInvoices(clientId?: string): Promise<number> {
         periodEnd: end,
         amount: roundMoney(policy.premium),
         status: "due",
-        dueDate: start,
+        dueDate: end,
       },
     });
     created += 1;

@@ -1,5 +1,6 @@
 'use client';
 
+import { useAuth } from '@/contexts/AuthContext';
 import { useLanguage } from '@/contexts/LanguageContext';
 import { apiFetch, useApi } from '@/lib/client-api';
 import type {
@@ -8,15 +9,29 @@ import type {
   HarBituachData,
   GamalNetData,
 } from '@/lib/types';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 
 type TabType = 'maslaka' | 'har_bituach' | 'gamal_net';
 
+type ClientOption = { id: string; firstName: string; lastName: string; idNumber: string };
+
 export default function RegulatoryPage() {
   const { t } = useLanguage();
+  const { user, canAccess } = useAuth();
+  const isAgent = canAccess('agent');
+  const clientsApi = useApi<{ clients: ClientOption[] }>(isAgent ? '/api/clients' : null);
+  const [clientId, setClientId] = useState('');
+  useEffect(() => {
+    if (!isAgent) return;
+    const first = clientsApi.data?.clients[0]?.id;
+    if (first && !clientId) setClientId(first);
+  }, [isAgent, clientsApi.data, clientId]);
+  const targetId = isAgent ? clientId : user?.id ?? '';
   const [activeTab, setActiveTab] = useState<TabType>('maslaka');
   const [loading, setLoading] = useState(false);
-  const { data, refresh, error } = useApi<{ reports: RegulatoryReport[] }>('/api/regulatory');
+  const { data, refresh, error } = useApi<{ reports: RegulatoryReport[] }>(
+    targetId ? `/api/regulatory?clientId=${encodeURIComponent(targetId)}` : null,
+  );
   const reports = data?.reports ?? [];
   const report = reports.find(r => r.type === activeTab);
 
@@ -27,12 +42,13 @@ export default function RegulatoryPage() {
   ];
 
   const handleFetch = async () => {
+    if (!targetId) return;
     setLoading(true);
     try {
       await apiFetch('/api/regulatory', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ type: activeTab }),
+        body: JSON.stringify({ type: activeTab, clientId: targetId || undefined }),
       });
       await refresh();
     } catch (err) {
@@ -43,11 +59,12 @@ export default function RegulatoryPage() {
   };
 
   const handleImport = async (file: File | null) => {
-    if (!file) return;
+    if (!file || !targetId) return;
     setLoading(true);
     try {
       const form = new FormData();
       form.set('source', activeTab);
+      if (targetId) form.set('clientId', targetId);
       form.set('file', file);
       await apiFetch('/api/assessments/import', { method: 'POST', body: form });
       await refresh();
@@ -99,6 +116,17 @@ export default function RegulatoryPage() {
           </button>
         ))}
       </div>
+
+      {isAgent && (
+        <label style={{ display: 'block', marginBottom: 16, fontWeight: 700, color: '#1e3a6e' }}>
+          {t('selectClient')}
+          <select value={clientId} onChange={(e) => setClientId(e.target.value)} style={{ display: 'block', marginTop: 6, padding: 8, minWidth: 240 }}>
+            {(clientsApi.data?.clients ?? []).map((client) => (
+              <option key={client.id} value={client.id}>{client.firstName} {client.lastName} · {client.idNumber}</option>
+            ))}
+          </select>
+        </label>
+      )}
 
       <div style={{ marginBottom: '24px', display: 'flex', gap: '12px', alignItems: 'center' }}>
         <button

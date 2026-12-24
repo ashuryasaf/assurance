@@ -4,6 +4,7 @@ import bcrypt from "bcryptjs";
 import { PrismaBetterSqlite3 } from "@prisma/adapter-better-sqlite3";
 import { PrismaClient } from "../src/generated/prisma/client";
 import { INSTITUTION_CATALOG } from "../src/lib/institutions/catalog";
+import { isValidIsraeliId, normaliseIsraeliId } from "../src/lib/identity/israeli-id";
 
 const DEMO_EMAILS = [
   "admin@assurance.co.il",
@@ -47,9 +48,12 @@ const adapter = new PrismaBetterSqlite3({ url: resolveSqliteUrl() });
 const prisma = new PrismaClient({ adapter });
 
 async function purgeDemoData() {
+  const bootstrapEmail = process.env.BOOTSTRAP_ADMIN_EMAIL?.trim().toLowerCase();
+  const demoEmails = DEMO_EMAILS.filter((email) => email !== bootstrapEmail);
   const demoUsers = await prisma.user.findMany({
     where: {
-      OR: [{ email: { in: DEMO_EMAILS } }, { id: { in: DEMO_IDS.users } }],
+      OR: [{ email: { in: demoEmails } }, { id: { in: DEMO_IDS.users } }],
+      ...(bootstrapEmail ? { email: { not: bootstrapEmail } } : {}),
     },
     select: { id: true },
   });
@@ -59,62 +63,136 @@ async function purgeDemoData() {
   }
 
   console.log(`[seed] Purging ${demoUserIds.length} demo users and related mock records ...`);
+  const survivor = await prisma.user.findFirst({
+    where: { id: { notIn: demoUserIds }, role: { in: ["super_admin", "admin", "agency_owner", "agent"] } },
+    select: { id: true },
+  });
 
-  await prisma.payment.deleteMany({ where: { recordedById: { in: demoUserIds } } });
-  await prisma.premiumInvoice.deleteMany({ where: { clientId: { in: demoUserIds } } });
-  await prisma.assessmentFinding.deleteMany({
-    where: { assessment: { OR: [{ clientId: { in: demoUserIds } }, { createdById: { in: demoUserIds } }] } },
+  await prisma.$transaction(async (tx) => {
+    if (survivor) {
+      await tx.payment.updateMany({
+        where: { recordedById: { in: demoUserIds }, invoice: { clientId: { notIn: demoUserIds } } },
+        data: { recordedById: survivor.id },
+      });
+      await tx.policy.updateMany({
+        where: { agentId: { in: demoUserIds }, clientId: { notIn: demoUserIds } },
+        data: { agentId: survivor.id },
+      });
+      await tx.document.updateMany({
+        where: { uploadedById: { in: demoUserIds }, clientId: { notIn: demoUserIds } },
+        data: { uploadedById: survivor.id },
+      });
+      await tx.report.updateMany({
+        where: { generatedById: { in: demoUserIds } },
+        data: { generatedById: survivor.id },
+      });
+    }
+
+    await tx.payment.deleteMany({ where: { invoice: { clientId: { in: demoUserIds } } } });
+    await tx.premiumInvoice.deleteMany({ where: { clientId: { in: demoUserIds } } });
+    await tx.assessmentFinding.deleteMany({
+      where: { assessment: { clientId: { in: demoUserIds } } },
+    });
+    await tx.assessment.deleteMany({ where: { clientId: { in: demoUserIds } } });
+    const leftoverAssessments = await tx.assessment.findMany({
+      where: { createdById: { in: demoUserIds } },
+      select: { id: true, clientId: true },
+    });
+    for (const assessment of leftoverAssessments) {
+      const keeper = survivor?.id ?? (demoUserIds.includes(assessment.clientId) ? null : assessment.clientId);
+      if (keeper) {
+        await tx.assessment.update({ where: { id: assessment.id }, data: { createdById: keeper } });
+      } else {
+        await tx.assessment.delete({ where: { id: assessment.id } });
+      }
+    }
+    await tx.assessmentFact.deleteMany({ where: { clientId: { in: demoUserIds } } });
+    await tx.companyConnection.deleteMany({ where: { clientId: { in: demoUserIds } } });
+    await tx.portfolioSnapshot.deleteMany({ where: { clientId: { in: demoUserIds } } });
+    await tx.document.deleteMany({
+      where: { OR: [{ id: { in: DEMO_IDS.documents } }, { clientId: { in: demoUserIds } }] },
+    });
+    await tx.policy.deleteMany({
+      where: { OR: [{ id: { in: DEMO_IDS.policies } }, { clientId: { in: demoUserIds } }] },
+    });
+    await tx.report.deleteMany({ where: { id: { in: DEMO_IDS.reports } } });
+    await tx.regulatoryReport.deleteMany({
+      where: { OR: [{ id: { in: DEMO_IDS.regulatory } }, { clientId: { in: demoUserIds } }] },
+    });
+    await tx.affiliate.deleteMany({
+      where: { OR: [{ id: { in: DEMO_IDS.affiliates } }, { agentId: { in: demoUserIds } }] },
+    });
+    await tx.bankConnection.deleteMany({
+      where: { OR: [{ id: { in: DEMO_IDS.banks } }, { userId: { in: demoUserIds } }] },
+    });
+    await tx.investment.deleteMany({ where: { id: { in: DEMO_IDS.investments } } });
+    await tx.investmentPortfolio.deleteMany({
+      where: { OR: [{ id: DEMO_IDS.portfolio }, { clientId: { in: demoUserIds } }] },
+    });
+    await tx.recording.deleteMany({
+      where: { OR: [{ id: { in: DEMO_IDS.recordings } }, { createdById: { in: demoUserIds } }] },
+    });
+    await tx.aIMessage.deleteMany({ where: { conversation: { userId: { in: demoUserIds } } } });
+    await tx.aIConversation.deleteMany({ where: { userId: { in: demoUserIds } } });
+    await tx.activityLog.deleteMany({
+      where: { OR: [{ id: { in: DEMO_IDS.activity } }, { userId: { in: demoUserIds } }] },
+    });
+    await tx.inviteToken.deleteMany({ where: { issuedById: { in: demoUserIds } } });
+    await tx.leadAppointment.deleteMany({ where: { createdById: { in: demoUserIds } } });
+    const demoLeads = await tx.lead.findMany({
+      where: { idNumber: { in: DEMO_IDS.leads } },
+      select: { id: true },
+    });
+    await tx.leadImportRow.updateMany({
+      where: { leadId: { in: demoLeads.map((lead) => lead.id) } },
+      data: { leadId: null },
+    });
+    await tx.lead.deleteMany({ where: { idNumber: { in: DEMO_IDS.leads } } });
+    await tx.marketplaceProduct.deleteMany({ where: { id: { in: DEMO_IDS.products } } });
+    await tx.user.updateMany({
+      where: { parentAgentId: { in: demoUserIds } },
+      data: { parentAgentId: null },
+    });
+    await tx.user.updateMany({
+      where: { agencyId: { in: DEMO_IDS.agencies } },
+      data: { agencyId: null },
+    });
+    if (survivor) {
+      await tx.agency.updateMany({
+        where: { ownerId: { in: demoUserIds }, id: { notIn: DEMO_IDS.agencies } },
+        data: { ownerId: survivor.id },
+      });
+    }
+    await tx.agency.deleteMany({ where: { id: { in: DEMO_IDS.agencies } } });
+
+    const deletable: string[] = [];
+    for (const id of demoUserIds) {
+      const [policies, documents, payments, reports] = await Promise.all([
+        tx.policy.count({ where: { agentId: id } }),
+        tx.document.count({ where: { uploadedById: id } }),
+        tx.payment.count({ where: { recordedById: id } }),
+        tx.report.count({ where: { generatedById: id } }),
+      ]);
+      if (policies + documents + payments + reports === 0) deletable.push(id);
+    }
+    if (deletable.length) {
+      await tx.user.deleteMany({ where: { id: { in: deletable } } });
+    }
   });
-  await prisma.assessment.deleteMany({
-    where: { OR: [{ clientId: { in: demoUserIds } }, { createdById: { in: demoUserIds } }] },
-  });
-  await prisma.assessmentFact.deleteMany({ where: { clientId: { in: demoUserIds } } });
-  await prisma.companyConnection.deleteMany({ where: { clientId: { in: demoUserIds } } });
-  await prisma.portfolioSnapshot.deleteMany({ where: { clientId: { in: demoUserIds } } });
-  await prisma.document.deleteMany({
-    where: { OR: [{ id: { in: DEMO_IDS.documents } }, { clientId: { in: demoUserIds } }] },
-  });
-  await prisma.policy.deleteMany({
-    where: { OR: [{ id: { in: DEMO_IDS.policies } }, { clientId: { in: demoUserIds } }] },
-  });
-  await prisma.report.deleteMany({
-    where: { OR: [{ id: { in: DEMO_IDS.reports } }, { generatedById: { in: demoUserIds } }] },
-  });
-  await prisma.regulatoryReport.deleteMany({
-    where: { OR: [{ id: { in: DEMO_IDS.regulatory } }, { clientId: { in: demoUserIds } }] },
-  });
-  await prisma.affiliate.deleteMany({
-    where: { OR: [{ id: { in: DEMO_IDS.affiliates } }, { agentId: { in: demoUserIds } }] },
-  });
-  await prisma.bankConnection.deleteMany({
-    where: { OR: [{ id: { in: DEMO_IDS.banks } }, { userId: { in: demoUserIds } }] },
-  });
-  await prisma.investment.deleteMany({ where: { id: { in: DEMO_IDS.investments } } });
-  await prisma.investmentPortfolio.deleteMany({
-    where: { OR: [{ id: DEMO_IDS.portfolio }, { clientId: { in: demoUserIds } }] },
-  });
-  await prisma.recording.deleteMany({
-    where: { OR: [{ id: { in: DEMO_IDS.recordings } }, { createdById: { in: demoUserIds } }] },
-  });
-  await prisma.aIMessage.deleteMany({ where: { conversation: { userId: { in: demoUserIds } } } });
-  await prisma.aIConversation.deleteMany({ where: { userId: { in: demoUserIds } } });
-  await prisma.activityLog.deleteMany({
-    where: { OR: [{ id: { in: DEMO_IDS.activity } }, { userId: { in: demoUserIds } }] },
-  });
-  await prisma.inviteToken.deleteMany({ where: { issuedById: { in: demoUserIds } } });
-  await prisma.leadAppointment.deleteMany({ where: { createdById: { in: demoUserIds } } });
-  await prisma.lead.deleteMany({ where: { idNumber: { in: DEMO_IDS.leads } } });
-  await prisma.marketplaceProduct.deleteMany({ where: { id: { in: DEMO_IDS.products } } });
-  await prisma.user.updateMany({
-    where: { parentAgentId: { in: demoUserIds } },
-    data: { parentAgentId: null },
-  });
-  await prisma.user.updateMany({
-    where: { agencyId: { in: DEMO_IDS.agencies } },
-    data: { agencyId: null },
-  });
-  await prisma.agency.deleteMany({ where: { id: { in: DEMO_IDS.agencies } } });
-  await prisma.user.deleteMany({ where: { id: { in: demoUserIds } } });
+}
+
+async function normaliseStoredIsraeliIds() {
+  const users = await prisma.user.findMany({ select: { id: true, idNumber: true } });
+  const seen = new Set<string>();
+  for (const user of users) {
+    const normalised = normaliseIsraeliId(user.idNumber);
+    if (!normalised || !isValidIsraeliId(normalised) || normalised === user.idNumber) continue;
+    if (seen.has(normalised)) continue;
+    const taken = users.find((other) => other.id !== user.id && (other.idNumber === normalised || normaliseIsraeliId(other.idNumber) === normalised));
+    if (taken) continue;
+    await prisma.user.update({ where: { id: user.id }, data: { idNumber: normalised } });
+    seen.add(normalised);
+  }
 }
 
 async function upsertCatalog() {
@@ -167,6 +245,7 @@ async function bootstrapAdmin() {
 
 async function main() {
   await purgeDemoData();
+  await normaliseStoredIsraeliIds();
   await upsertCatalog();
   await bootstrapAdmin();
   const users = await prisma.user.count();

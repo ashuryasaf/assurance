@@ -5,6 +5,7 @@ import { handleError, ok, err } from "@/lib/api";
 import { parseRegulatoryPayload } from "@/lib/assessment/parse-regulatory";
 import { replaceImportedFacts, runAssessment } from "@/lib/assessment/persist";
 import { sha256Hex } from "@/lib/integrity/hash";
+import { isValidIsraeliId, normaliseIsraeliId } from "@/lib/identity/israeli-id";
 import type { FactSource } from "@/lib/assessment/types";
 
 const SOURCES = new Set(["maslaka", "har_bituach", "gamal_net"]);
@@ -33,6 +34,17 @@ export async function POST(req: Request) {
     const parsed = parseRegulatoryPayload(rawText, source as FactSource, sha256Hex(rawText));
     if (parsed.facts.length === 0) {
       return err(422, "No facts could be read from the uploaded file");
+    }
+    const client = await prisma.user.findUnique({ where: { id: clientId }, select: { idNumber: true } });
+    if (!client) throw new HttpError(404, "Client not found");
+    const clientIdNumber = normaliseIsraeliId(client.idNumber);
+    const embeddedIds = Array.from(new Set(
+      parsed.facts
+        .map((fact) => normaliseIsraeliId(String(fact.value.idNumber ?? "")))
+        .filter((id): id is string => Boolean(id && isValidIsraeliId(id))),
+    ));
+    if (clientIdNumber && embeddedIds.some((id) => id !== clientIdNumber)) {
+      return err(409, "Imported file belongs to a different Israeli ID");
     }
 
     await replaceImportedFacts(clientId, source, parsed.facts);

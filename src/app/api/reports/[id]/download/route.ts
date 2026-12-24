@@ -10,15 +10,15 @@ export async function GET(_req: Request, ctx: { params: Promise<{ id: string }> 
     const { id } = await ctx.params;
     const report = await prisma.report.findUnique({ where: { id } });
     if (!report) return err(404, "Report not found");
-    const ids = await clientScopeIdsFor(me);
-    if (ids && !ids.includes(report.generatedById) && me.role === "client") {
-      throw new HttpError(403, "Forbidden");
-    }
-    if (ids && me.role !== "client" && !ids.includes(report.generatedById) && me.id !== report.generatedById) {
-      // agents may download reports they generated
-      if (report.generatedById !== me.id && me.role !== "admin" && me.role !== "super_admin" && me.role !== "agency_owner") {
-        throw new HttpError(403, "Forbidden");
-      }
+    if (me.role !== "admin" && me.role !== "super_admin" && report.generatedById !== me.id) {
+      const generator = await prisma.user.findUnique({
+        where: { id: report.generatedById },
+        select: { agencyId: true },
+      });
+      const sameAgency = Boolean(me.agencyId && generator?.agencyId && me.agencyId === generator.agencyId);
+      const ids = await clientScopeIdsFor(me);
+      const inClientScope = Boolean(ids?.includes(report.generatedById));
+      if (!sameAgency && !inClientScope) throw new HttpError(403, "Forbidden");
     }
 
     const data = safeJSON<Record<string, unknown>>(report.data, {});

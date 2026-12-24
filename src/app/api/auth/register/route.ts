@@ -5,6 +5,7 @@ import { createSession } from "@/lib/session";
 import { handleError, ok, parseJSON, err } from "@/lib/api";
 import { toCurrentUser } from "@/lib/dal";
 import { isValidIsraeliId, normaliseIsraeliId } from "@/lib/identity/israeli-id";
+import { findUserByIsraeliId } from "@/lib/identity/lookup";
 
 const schema = z.object({
   email: z.string().email(),
@@ -28,7 +29,7 @@ export async function POST(req: Request) {
     if (existing) {
       return err(409, "Email already registered");
     }
-    const existingId = await prisma.user.findUnique({ where: { idNumber } });
+    const existingId = await findUserByIsraeliId(idNumber);
     if (existingId) {
       return err(409, "ID number already registered");
     }

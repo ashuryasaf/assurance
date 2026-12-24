@@ -9,6 +9,7 @@ import { safeJSON } from "@/lib/json";
 import { CUSTOMER_TYPES, type CustomerType } from "@/lib/crm/workflow";
 import { crmCustomerTypePermission } from "@/lib/crm/access";
 import { isValidIsraeliId, normaliseIsraeliId } from "@/lib/identity/israeli-id";
+import { findUserByIsraeliId } from "@/lib/identity/lookup";
 
 const DEFAULT_PERMISSIONS: Record<string, string[]> = {
   client: ["view_own"],
@@ -118,7 +119,7 @@ export async function PUT(req: Request) {
     }
     const existing = await prisma.user.findUnique({ where: { email } });
     if (existing) return err(409, "Email already registered");
-    const existingId = await prisma.user.findUnique({ where: { idNumber } });
+    const existingId = await findUserByIsraeliId(idNumber);
     if (existingId) return err(409, "ID number already registered");
 
     const passwordHash = await bcrypt.hash(data.password, 10);
