@@ -7,6 +7,8 @@ export function canModifyLead(me: CurrentUser, lead: { agencyId: string | null; 
   if (me.role === "super_admin" || me.role === "admin") return true;
   if (lead.agentId === me.id) return true;
   if (me.agencyId && lead.agencyId === me.agencyId) return true;
+  // Inbound client quotes can create an unassigned lead. Staff may claim it.
+  if (me.role !== "client" && !lead.agentId && !lead.agencyId) return true;
   return false;
 }
 
