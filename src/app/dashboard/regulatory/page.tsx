@@ -74,6 +74,11 @@ export default function RegulatoryPage() {
   const maslaka = activeTab === 'maslaka' ? (report?.data as MaslakaData | undefined) : undefined;
   const harBituach = activeTab === 'har_bituach' ? (report?.data as HarBituachData | undefined) : undefined;
   const gamalNet = activeTab === 'gamal_net' ? (report?.data as GamalNetData | undefined) : undefined;
+  const displayedTotal = (total: number | undefined, rows: number[]) => {
+    const sum = Math.round(rows.reduce((acc, value) => acc + (value ?? 0), 0) * 100) / 100;
+    if ((total == null || total === 0) && sum > 0) return sum;
+    return total ?? sum;
+  };
 
   return (
     <div className="animate-fadeIn" style={{ maxWidth: '1400px', margin: '0 auto' }}>
@@ -162,7 +167,7 @@ export default function RegulatoryPage() {
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
               <div>
                 <div style={{ fontSize: '14px', opacity: 0.8 }}>{t('totalSavings')}</div>
-                <div style={{ fontSize: '32px', fontWeight: '800' }}>₪{(Math.round((maslaka.totalSavings ?? (maslaka.pensionFunds ?? []).reduce((sum, fund) => sum + (fund.balance ?? 0), 0)) * 100) / 100).toLocaleString()}</div>
+                <div style={{ fontSize: '32px', fontWeight: '800' }}>₪{displayedTotal(maslaka.totalSavings, (maslaka.pensionFunds ?? []).map((fund) => fund.balance ?? 0)).toLocaleString()}</div>
               </div>
               <span style={{ fontSize: '48px' }}>🏦</span>
             </div>
@@ -216,7 +221,7 @@ export default function RegulatoryPage() {
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
               <div>
                 <div style={{ fontSize: '14px', opacity: 0.8 }}>{t('totalPremiumLabel')}</div>
-                <div style={{ fontSize: '32px', fontWeight: '800' }}>₪{(harBituach.totalPremium ?? 0).toLocaleString()}/חודש</div>
+                <div style={{ fontSize: '32px', fontWeight: '800' }}>₪{displayedTotal(harBituach.totalPremium, (harBituach.policies ?? []).map((policy) => policy.premium ?? 0)).toLocaleString()}/חודש</div>
               </div>
               <span style={{ fontSize: '48px' }}>🏔️</span>
             </div>
@@ -260,7 +265,7 @@ export default function RegulatoryPage() {
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
               <div>
                 <div style={{ fontSize: '14px', opacity: 0.8 }}>{t('totalBalance')}</div>
-                <div style={{ fontSize: '32px', fontWeight: '800' }}>₪{(gamalNet.totalBalance ?? 0).toLocaleString()}</div>
+                <div style={{ fontSize: '32px', fontWeight: '800' }}>₪{displayedTotal(gamalNet.totalBalance, (gamalNet.accounts ?? []).map((account) => account.balance ?? 0)).toLocaleString()}</div>
               </div>
               <span style={{ fontSize: '48px' }}>💼</span>
             </div>

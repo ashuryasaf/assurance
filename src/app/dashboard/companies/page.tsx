@@ -22,9 +22,15 @@ export default function CompaniesPage() {
   const [clientId, setClientId] = useState('');
   const selectedClientId = clientId || clientsApi.data?.clients[0]?.id || '';
   const targetId = isAgent ? selectedClientId : user?.id ?? '';
-  const { data, error, loading } = useApi<CompaniesResp>(
-    targetId ? `/api/companies?clientId=${encodeURIComponent(targetId)}` : null,
-  );
+  const clientsReady = !isAgent || !clientsApi.loading;
+  const companiesUrl = !clientsReady
+    ? null
+    : targetId
+      ? `/api/companies?clientId=${encodeURIComponent(targetId)}`
+      : isAgent
+        ? '/api/companies'
+        : null;
+  const { data, error, loading } = useApi<CompaniesResp>(companiesUrl);
   const institutions = data?.institutions ?? [];
 
   return (

@@ -38,8 +38,16 @@ function uniqueByAccount(facts: AssessmentFactInput[], prefer: "policy" | "impor
   return out;
 }
 
+function firstText(...values: unknown[]): string {
+  for (const value of values) {
+    const text = String(value ?? "").trim();
+    if (text) return text;
+  }
+  return "";
+}
+
 function policyTypeOf(fact: AssessmentFactInput): string {
-  const raw = String(fact.value.type ?? fact.value.productType ?? "").toLowerCase();
+  const raw = firstText(fact.value.type, fact.value.productType).toLowerCase();
   if (/חיים|life|ריסק/.test(raw)) return "life";
   if (/בריאות|health|סיעוד/.test(raw)) return "health";
   if (/רכב|car|חובה|מקיף/.test(raw)) return "car";
@@ -68,7 +76,7 @@ export function buildCustomer360(clientId: string, facts: AssessmentFactInput[])
   const institutions = Array.from(
     new Set(
       facts
-        .map((f) => String(f.value.provider ?? f.value.company ?? ""))
+        .map((f) => firstText(f.value.provider, f.value.company))
         .filter(Boolean),
     ),
   );
@@ -178,7 +186,7 @@ export function assessCustomer(profile: Customer360, facts: AssessmentFactInput[
   }
 
   const unmatched = facts.filter((f) => {
-    const provider = String(f.value.provider ?? f.value.company ?? "");
+    const provider = firstText(f.value.provider, f.value.company);
     return provider && !matchInstitution(provider);
   });
   if (unmatched.length > 0) {
@@ -188,7 +196,7 @@ export function assessCustomer(profile: Customer360, facts: AssessmentFactInput[
       category: "institution_match",
       title: "יצרן שלא זוהה במאגר המוסדי",
       detail: "חלק מהרשומות לא הותאמו לחברת ביטוח, פנסיה או השקעות מוכרת.",
-      evidence: { labels: unmatched.map((f) => f.label), providers: unmatched.map((f) => f.value.provider ?? f.value.company) },
+      evidence: { labels: unmatched.map((f) => f.label), providers: unmatched.map((f) => firstText(f.value.provider, f.value.company)) },
       recommendation: "אמת את שם היצרן מול הרישיון ברשות שוק ההון.",
     });
   }

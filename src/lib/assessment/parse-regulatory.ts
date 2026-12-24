@@ -244,12 +244,41 @@ function normaliseRow(row: Record<string, unknown>): Record<string, unknown> {
   return out;
 }
 
+function firstText(...values: unknown[]): string {
+  for (const value of values) {
+    const text = String(value ?? "").trim();
+    if (text) return text;
+  }
+  return "";
+}
+
+function moneyTotal(value: unknown, fallback: number): number {
+  if (value == null || value === "") return roundMoney(fallback);
+  return roundMoney(safeNumber(value, fallback));
+}
+
+function firstAmount(...values: unknown[]): number {
+  for (const value of values) {
+    if (value == null || value === "") continue;
+    const amount = safeNumber(value, Number.NaN);
+    if (Number.isFinite(amount)) return amount;
+  }
+  return 0;
+}
+
+function gemelType(value: unknown): "gemel" | "hishtalmut" | "kranot" {
+  const raw = String(value ?? "").trim().toLowerCase();
+  if (/השתלמות|hishtalmut/.test(raw)) return "hishtalmut";
+  if (/קרנות|קרן נאמנות|kranot/.test(raw)) return "kranot";
+  return "gemel";
+}
+
 function normalizeMaslaka(data: MaslakaData): MaslakaData {
   const pensionFunds = (data.pensionFunds ?? []).map((fund) => ({
     ...fund,
-    fundName: String(fund.fundName ?? ""),
-    provider: String(fund.provider ?? ""),
-    accountNumber: String(fund.accountNumber ?? ""),
+    fundName: firstText(fund.fundName),
+    provider: firstText(fund.provider, (fund as { company?: unknown }).company),
+    accountNumber: firstText(fund.accountNumber),
     balance: roundMoney(safeNumber(fund.balance)),
     monthlyContribution: roundMoney(safeNumber(fund.monthlyContribution)),
     employerContribution: roundMoney(safeNumber(fund.employerContribution)),
@@ -257,11 +286,10 @@ function normalizeMaslaka(data: MaslakaData): MaslakaData {
     investmentTrack: String(fund.investmentTrack ?? ""),
     returns: Array.isArray(fund.returns) ? fund.returns : [],
   }));
+  const rowSum = pensionFunds.reduce((sum, fund) => sum + fund.balance, 0);
   return {
     pensionFunds,
-    totalSavings: roundMoney(
-      data.totalSavings ?? pensionFunds.reduce((sum, fund) => sum + fund.balance, 0),
-    ),
+    totalSavings: moneyTotal(data.totalSavings, rowSum),
     lastUpdate: data.lastUpdate || new Date().toISOString().slice(0, 10),
   };
 }
@@ -269,18 +297,19 @@ function normalizeMaslaka(data: MaslakaData): MaslakaData {
 function normalizeHarBituach(data: HarBituachData): HarBituachData {
   const policies = (data.policies ?? []).map((policy) => ({
     ...policy,
-    policyNumber: String(policy.policyNumber ?? ""),
-    company: String(policy.company ?? ""),
-    type: String(policy.type ?? ""),
+    policyNumber: firstText(policy.policyNumber),
+    company: firstText(policy.company, (policy as { provider?: unknown }).provider),
+    type: firstText(policy.type, (policy as { productType?: unknown }).productType),
     status: String(policy.status ?? ""),
     premium: roundMoney(safeNumber(policy.premium)),
     startDate: String(policy.startDate ?? ""),
     endDate: String(policy.endDate ?? ""),
     coverageDetails: String(policy.coverageDetails ?? ""),
   }));
+  const rowSum = policies.reduce((sum, policy) => sum + policy.premium, 0);
   return {
     policies,
-    totalPremium: roundMoney(data.totalPremium ?? policies.reduce((sum, policy) => sum + policy.premium, 0)),
+    totalPremium: moneyTotal(data.totalPremium, rowSum),
     lastUpdate: data.lastUpdate || new Date().toISOString().slice(0, 10),
   };
 }
@@ -288,19 +317,18 @@ function normalizeHarBituach(data: HarBituachData): HarBituachData {
 function normalizeGamalNet(data: GamalNetData): GamalNetData {
   const accounts = (data.accounts ?? []).map((account) => ({
     ...account,
-    accountName: String(account.accountName ?? ""),
-    provider: String(account.provider ?? ""),
-    type: (["gemel", "hishtalmut", "kranot"].includes(String(account.type))
-      ? account.type
-      : "gemel") as "gemel" | "hishtalmut" | "kranot",
+    accountName: firstText(account.accountName),
+    provider: firstText(account.provider, (account as { company?: unknown }).company),
+    type: gemelType(account.type),
     balance: roundMoney(safeNumber(account.balance)),
-    deposits: roundMoney(safeNumber(account.deposits)),
+    deposits: roundMoney(firstAmount(account.deposits, (account as { monthlyContribution?: unknown }).monthlyContribution)),
     managementFee: safeNumber(account.managementFee),
     returns: safeNumber(account.returns),
   }));
+  const rowSum = accounts.reduce((sum, account) => sum + account.balance, 0);
   return {
     accounts,
-    totalBalance: roundMoney(data.totalBalance ?? accounts.reduce((sum, account) => sum + account.balance, 0)),
+    totalBalance: moneyTotal(data.totalBalance, rowSum),
     lastUpdate: data.lastUpdate || new Date().toISOString().slice(0, 10),
   };
 }
@@ -323,8 +351,8 @@ export function snapshotFromFacts(
       .filter((f) => f.factType === "pension_account" || f.source === "maslaka" || f.source === "mislaka_api")
       .map((f) => ({
         fundName: String(f.value.fundName ?? f.value.productName ?? f.label),
-        provider: String(f.value.provider ?? ""),
-        accountNumber: String(f.value.accountNumber ?? f.value.policyNumber ?? f.label),
+        provider: firstText(f.value.provider, f.value.company),
+        accountNumber: firstText(f.value.accountNumber, f.value.policyNumber, f.label),
         balance: roundMoney(safeNumber(f.value.balance)),
         monthlyContribution: roundMoney(safeNumber(f.value.monthlyContribution)),
         employerContribution: roundMoney(safeNumber(f.value.employerContribution)),
@@ -341,8 +369,8 @@ export function snapshotFromFacts(
   if (source === "har_bituach") {
     const policies = facts.map((f) => ({
       policyNumber: String(f.value.policyNumber ?? f.label),
-      company: String(f.value.company ?? f.value.provider ?? ""),
-      type: String(f.value.type ?? f.value.productType ?? ""),
+      company: firstText(f.value.company, f.value.provider),
+      type: firstText(f.value.type, f.value.productType),
       status: String(f.value.status ?? ""),
       premium: roundMoney(safeNumber(f.value.premium)),
       startDate: String(f.value.startDate ?? ""),
@@ -358,12 +386,10 @@ export function snapshotFromFacts(
   if (source === "gamal_net") {
     const accounts = facts.map((f) => ({
       accountName: String(f.value.accountName ?? f.value.productName ?? f.label),
-      provider: String(f.value.provider ?? ""),
-      type: (["gemel", "hishtalmut", "kranot"].includes(String(f.value.type))
-        ? f.value.type
-        : "gemel") as "gemel" | "hishtalmut" | "kranot",
+      provider: firstText(f.value.provider, f.value.company),
+      type: gemelType(firstText(f.value.type, f.value.productType)),
       balance: roundMoney(safeNumber(f.value.balance)),
-      deposits: roundMoney(safeNumber(f.value.deposits ?? f.value.monthlyContribution)),
+      deposits: roundMoney(firstAmount(f.value.deposits, f.value.monthlyContribution)),
       managementFee: safeNumber(f.value.managementFee),
       returns: safeNumber(f.value.returns),
     }));
