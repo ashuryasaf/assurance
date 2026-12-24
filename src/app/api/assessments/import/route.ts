@@ -9,10 +9,17 @@ import { asIsraeliId, isValidIsraeliId, normaliseIsraeliId } from "@/lib/identit
 import type { FactSource } from "@/lib/assessment/types";
 
 const SOURCES = new Set(["maslaka", "har_bituach", "gamal_net"]);
+const MAX_SIZE = 10 * 1024 * 1024; // 10 MB
+const MAX_ROWS = 5000;
 
 export async function POST(req: Request) {
   try {
     const me = await requireUser();
+    const contentLength = Number(req.headers.get("content-length") || "0");
+    // Multipart wrappers add a small overhead on top of the file itself.
+    if (Number.isFinite(contentLength) && contentLength > MAX_SIZE + 64 * 1024) {
+      return err(413, "File too large (max 10 MB)");
+    }
     const form = await req.formData();
     const source = String(form.get("source") || "");
     if (!SOURCES.has(source)) return err(400, "source must be maslaka, har_bituach or gamal_net");
@@ -24,16 +31,27 @@ export async function POST(req: Request) {
     const jsonField = form.get("payload");
     let rawText = "";
     if (file instanceof File) {
+      if (file.size === 0) return err(400, "File is empty");
+      if (file.size > MAX_SIZE) return err(413, "File too large (max 10 MB)");
       rawText = Buffer.from(await file.arrayBuffer()).toString("utf8");
     } else if (typeof jsonField === "string") {
+      if (Buffer.byteLength(jsonField, "utf8") > MAX_SIZE) {
+        return err(413, "Payload too large (max 10 MB)");
+      }
       rawText = jsonField;
     } else {
       return err(400, "Provide a file or payload");
+    }
+    if (Buffer.byteLength(rawText, "utf8") > MAX_SIZE) {
+      return err(413, "File too large (max 10 MB)");
     }
 
     const parsed = parseRegulatoryPayload(rawText, source as FactSource, sha256Hex(rawText));
     if (parsed.facts.length === 0) {
       return err(422, "No facts could be read from the uploaded file");
+    }
+    if (parsed.facts.length > MAX_ROWS) {
+      return err(413, `Too many rows (got ${parsed.facts.length}, max ${MAX_ROWS}). Split the file into smaller batches.`);
     }
     const client = await prisma.user.findUnique({ where: { id: clientId }, select: { idNumber: true } });
     if (!client) throw new HttpError(404, "Client not found");
