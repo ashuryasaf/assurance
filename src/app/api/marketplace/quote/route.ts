@@ -56,6 +56,9 @@ export async function POST(req: Request) {
       },
     });
 
+    if (me.role === "client") {
+      return ok({ requested: true, communicationId: communication.id }, { status: 201 });
+    }
     return ok({ lead: serializeLead(lead), communicationId: communication.id }, { status: 201 });
   } catch (error) {
     return handleError(error);
