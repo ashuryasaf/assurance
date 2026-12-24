@@ -43,6 +43,22 @@ function sameNumberedHolding(left: AssessmentFactInput, right: AssessmentFactInp
   return leftInstitution === rightInstitution;
 }
 
+function preferRank(fact: AssessmentFactInput, prefer: "policy" | "imported"): number {
+  const preferred = prefer === "policy" ? fact.source === "policy" : fact.source !== "policy";
+  return preferred ? 1 : 0;
+}
+
+function chooseNumberedSurvivor(
+  left: AssessmentFactInput,
+  right: AssessmentFactInput,
+  prefer: "policy" | "imported",
+): AssessmentFactInput {
+  const leftAmount = holdingAmount(left);
+  const rightAmount = holdingAmount(right);
+  if (Boolean(leftAmount) !== Boolean(rightAmount)) return leftAmount ? left : right;
+  return preferRank(left, prefer) >= preferRank(right, prefer) ? left : right;
+}
+
 function holdingAmount(fact: AssessmentFactInput): string {
   const amount = fact.value.balance ?? fact.value.premium ?? fact.value.coverageAmount;
   if (amount == null || amount === "") return "";
@@ -80,7 +96,11 @@ function uniqueByAccount(facts: AssessmentFactInput[], prefer: "policy" | "impor
         unlabeled.push(fact);
         continue;
       }
-      if (numbered.some((other) => sameNumberedHolding(other, fact))) continue;
+      const existing = numbered.findIndex((other) => sameNumberedHolding(other, fact));
+      if (existing >= 0) {
+        numbered[existing] = chooseNumberedSurvivor(numbered[existing], fact, prefer);
+        continue;
+      }
       numbered.push(fact);
       continue;
     }
@@ -88,14 +108,31 @@ function uniqueByAccount(facts: AssessmentFactInput[], prefer: "policy" | "impor
   }
 
   for (const fact of unlabeled) {
-    const matches = numbered.filter((other) => accountNumberOf(other) === accountNumberOf(fact));
-    if (matches.length === 1) continue;
-    if (matches.length > 1) {
-      const amount = holdingAmount(fact);
-      const amountMatches = amount ? matches.filter((other) => holdingAmount(other) === amount) : [];
-      if (amountMatches.length === 1) continue;
+    const matchIndexes = numbered
+      .map((other, index) => (accountNumberOf(other) === accountNumberOf(fact) ? index : -1))
+      .filter((index) => index >= 0);
+    if (matchIndexes.length === 1) {
+      const index = matchIndexes[0];
+      numbered[index] = chooseNumberedSurvivor(numbered[index], fact, prefer);
+      continue;
     }
-    if (numbered.some((other) => accountNumberOf(other) === accountNumberOf(fact) && !holdingInstitution(other))) {
+    if (matchIndexes.length > 1) {
+      const amount = holdingAmount(fact);
+      const amountMatches = amount
+        ? matchIndexes.filter((index) => holdingAmount(numbered[index]) === amount)
+        : [];
+      if (amountMatches.length === 1) {
+        const index = amountMatches[0];
+        numbered[index] = chooseNumberedSurvivor(numbered[index], fact, prefer);
+        continue;
+      }
+      if (!amount || amountMatches.length > 1) continue;
+    }
+    const unlabeledMatch = numbered.findIndex(
+      (other) => accountNumberOf(other) === accountNumberOf(fact) && !holdingInstitution(other),
+    );
+    if (unlabeledMatch >= 0) {
+      numbered[unlabeledMatch] = chooseNumberedSurvivor(numbered[unlabeledMatch], fact, prefer);
       continue;
     }
     numbered.push(fact);
