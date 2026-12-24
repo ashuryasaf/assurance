@@ -74,14 +74,9 @@ function mergeNumberedHoldings(
   right: AssessmentFactInput,
   prefer: "policy" | "imported",
 ): AssessmentFactInput {
-  const leftBalance = holdingBalance(left);
-  const rightBalance = holdingBalance(right);
   let primary = left;
   let secondary = right;
-  if (Boolean(leftBalance) !== Boolean(rightBalance)) {
-    primary = leftBalance ? left : right;
-    secondary = leftBalance ? right : left;
-  } else if (preferRank(right, prefer) > preferRank(left, prefer)) {
+  if (preferRank(right, prefer) > preferRank(left, prefer)) {
     primary = right;
     secondary = left;
   } else if (
@@ -162,6 +157,7 @@ function uniqueByAccount(facts: AssessmentFactInput[], prefer: "policy" | "impor
         continue;
       }
       if (amount && amountMatches.length > 1) continue;
+      if (!amount && !holdingName(fact)) continue;
     }
     const unlabeledMatch = numbered.findIndex(
       (other) => accountNumberOf(other) === accountNumberOf(fact) && !holdingInstitution(other),
