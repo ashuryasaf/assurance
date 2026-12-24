@@ -53,9 +53,8 @@ function uniqueByAccount(facts: AssessmentFactInput[], prefer: "policy" | "impor
   for (const fact of ordered) {
     const number = accountNumberOf(fact);
     if (number) {
-      const key = `${fact.factType}|${number}`;
-      if (numberedSeen.has(key)) continue;
-      numberedSeen.add(key);
+      if (numberedSeen.has(number)) continue;
+      numberedSeen.add(number);
       numbered.push(fact);
       continue;
     }
@@ -70,20 +69,25 @@ function uniqueByAccount(facts: AssessmentFactInput[], prefer: "policy" | "impor
   }
 
   const keptUnnumbered: AssessmentFactInput[] = [];
+  const paired = new Set<AssessmentFactInput>();
   for (const fact of unnumbered) {
     if (!holdingName(fact)) {
       keptUnnumbered.push(fact);
       continue;
     }
-    const duplicate = keptUnnumbered.some((other) => {
-      if (other.source === fact.source) return false;
+    const counterpart = keptUnnumbered.find((other) => {
+      if (paired.has(other) || other.source === fact.source) return false;
       if (exactIdentity(other) === exactIdentity(fact)) return true;
       if (looseIdentity(other) !== looseIdentity(fact)) return false;
       const thisCount = looseCounts.get(`${fact.source}|${looseIdentity(fact)}`) ?? 0;
       const otherCount = looseCounts.get(`${other.source}|${looseIdentity(other)}`) ?? 0;
       return thisCount === 1 && otherCount === 1;
     });
-    if (!duplicate) keptUnnumbered.push(fact);
+    if (counterpart) {
+      paired.add(counterpart);
+      continue;
+    }
+    keptUnnumbered.push(fact);
   }
 
   return [...numbered, ...keptUnnumbered];
