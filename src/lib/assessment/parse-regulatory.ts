@@ -369,7 +369,7 @@ export function snapshotFromFacts(
     const pensionFunds = facts
       .filter((f) => f.factType === "pension_account" || f.source === "maslaka" || f.source === "mislaka_api")
       .map((f) => ({
-        fundName: firstText(f.value.fundName, f.value.productName, f.value.accountName, f.label),
+        fundName: firstText(f.value.fundName, f.value.productName, f.value.accountName),
         provider: firstText(f.value.provider, f.value.company),
         accountNumber: firstText(f.value.accountNumber, f.value.policyNumber),
         balance: roundMoney(safeNumber(f.value.balance)),
@@ -404,7 +404,7 @@ export function snapshotFromFacts(
   }
   if (source === "gamal_net") {
     const accounts = facts.map((f) => ({
-      accountName: firstText(f.value.accountName, f.value.productName, f.value.fundName, f.label),
+      accountName: firstText(f.value.accountName, f.value.productName, f.value.fundName),
       provider: firstText(f.value.provider, f.value.company),
       type: gemelType(firstText(f.value.type, f.value.productType)),
       balance: roundMoney(safeNumber(f.value.balance)),

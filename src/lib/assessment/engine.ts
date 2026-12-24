@@ -8,12 +8,30 @@ import type {
 
 const COVERAGE_LINES = ["life", "health", "car", "home"] as const;
 
-function accountKey(fact: AssessmentFactInput): string {
-  for (const candidate of [fact.value.policyNumber, fact.value.accountNumber, fact.label, fact.sourceRef]) {
-    const key = String(candidate ?? "").trim();
-    if (key) return key;
-  }
-  return `${fact.source}:${fact.factType}:${fact.label}`;
+function accountNumberOf(fact: AssessmentFactInput): string {
+  return firstText(fact.value.policyNumber, fact.value.accountNumber);
+}
+
+function holdingName(fact: AssessmentFactInput): string {
+  return firstText(fact.value.fundName, fact.value.accountName, fact.value.productName, fact.value.name);
+}
+
+function holdingProvider(fact: AssessmentFactInput): string {
+  return firstText(fact.value.provider, fact.value.company).toLowerCase();
+}
+
+function holdingAmount(fact: AssessmentFactInput): string {
+  const amount = fact.value.balance ?? fact.value.premium ?? fact.value.coverageAmount;
+  if (amount == null || amount === "") return "";
+  return String(roundMoney(safeNumber(amount)));
+}
+
+function looseIdentity(fact: AssessmentFactInput): string {
+  return [holdingProvider(fact), holdingName(fact).toLowerCase()].join("|");
+}
+
+function exactIdentity(fact: AssessmentFactInput): string {
+  return `${looseIdentity(fact)}|${holdingAmount(fact)}`;
 }
 
 function isHeld(fact: AssessmentFactInput): boolean {
@@ -23,20 +41,52 @@ function isHeld(fact: AssessmentFactInput): boolean {
 }
 
 function uniqueByAccount(facts: AssessmentFactInput[], prefer: "policy" | "imported" = "policy"): AssessmentFactInput[] {
-  const seen = new Set<string>();
   const ordered = [...facts].sort((a, b) => {
     const aPreferred = prefer === "policy" ? a.source === "policy" : a.source !== "policy";
     const bPreferred = prefer === "policy" ? b.source === "policy" : b.source !== "policy";
     return Number(bPreferred) - Number(aPreferred);
   });
-  const out: AssessmentFactInput[] = [];
+
+  const numberedSeen = new Set<string>();
+  const numbered: AssessmentFactInput[] = [];
+  const unnumbered: AssessmentFactInput[] = [];
   for (const fact of ordered) {
-    const key = accountKey(fact);
-    if (seen.has(key)) continue;
-    seen.add(key);
-    out.push(fact);
+    const number = accountNumberOf(fact);
+    if (number) {
+      const key = `${fact.factType}|${number}`;
+      if (numberedSeen.has(key)) continue;
+      numberedSeen.add(key);
+      numbered.push(fact);
+      continue;
+    }
+    unnumbered.push(fact);
   }
-  return out;
+
+  const looseCounts = new Map<string, number>();
+  for (const fact of unnumbered) {
+    if (!holdingName(fact)) continue;
+    const key = `${fact.source}|${looseIdentity(fact)}`;
+    looseCounts.set(key, (looseCounts.get(key) ?? 0) + 1);
+  }
+
+  const keptUnnumbered: AssessmentFactInput[] = [];
+  for (const fact of unnumbered) {
+    if (!holdingName(fact)) {
+      keptUnnumbered.push(fact);
+      continue;
+    }
+    const duplicate = keptUnnumbered.some((other) => {
+      if (other.source === fact.source) return false;
+      if (exactIdentity(other) === exactIdentity(fact)) return true;
+      if (looseIdentity(other) !== looseIdentity(fact)) return false;
+      const thisCount = looseCounts.get(`${fact.source}|${looseIdentity(fact)}`) ?? 0;
+      const otherCount = looseCounts.get(`${other.source}|${looseIdentity(other)}`) ?? 0;
+      return thisCount === 1 && otherCount === 1;
+    });
+    if (!duplicate) keptUnnumbered.push(fact);
+  }
+
+  return [...numbered, ...keptUnnumbered];
 }
 
 function firstText(...values: unknown[]): string {
@@ -60,8 +110,12 @@ function policyTypeOf(fact: AssessmentFactInput): string {
 
 export function buildCustomer360(clientId: string, facts: AssessmentFactInput[]): Customer360 {
   const policies = uniqueByAccount(facts.filter((f) => f.factType === "insurance_policy" && isHeld(f))).map((f) => f.value);
-  const pension = uniqueByAccount(facts.filter((f) => f.factType === "pension_account" && isHeld(f)), "imported").map((f) => f.value);
-  const gemel = uniqueByAccount(facts.filter((f) => f.factType === "gemel_account" && isHeld(f)), "imported").map((f) => f.value);
+  const savings = uniqueByAccount(
+    facts.filter((f) => (f.factType === "pension_account" || f.factType === "gemel_account") && isHeld(f)),
+    "imported",
+  );
+  const pension = savings.filter((f) => f.factType === "pension_account").map((f) => f.value);
+  const gemel = savings.filter((f) => f.factType === "gemel_account").map((f) => f.value);
   const investments = facts.filter((f) => f.factType === "investment").map((f) => f.value);
 
   const monthlyPremium = roundMoney(
