@@ -3,7 +3,7 @@
 import { useAuth } from '@/contexts/AuthContext';
 import { useLanguage } from '@/contexts/LanguageContext';
 import { apiFetch, useApi } from '@/lib/client-api';
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 
 type Finding = {
   id?: string;
@@ -37,12 +37,8 @@ export default function AssessmentsPage() {
   const isAgent = canAccess('agent');
   const clientsApi = useApi<{ clients: ClientOption[] }>(isAgent ? '/api/clients' : null);
   const [clientId, setClientId] = useState('');
-  useEffect(() => {
-    if (!isAgent) return;
-    const first = clientsApi.data?.clients[0]?.id;
-    if (first && !clientId) setClientId(first);
-  }, [isAgent, clientsApi.data, clientId]);
-  const targetId = isAgent ? clientId : user?.id ?? '';
+  const selectedClientId = clientId || clientsApi.data?.clients[0]?.id || '';
+  const targetId = isAgent ? selectedClientId : user?.id ?? '';
   const { data, refresh, error, loading } = useApi<{ assessments: Assessment[] }>(
     targetId ? `/api/assessments?clientId=${encodeURIComponent(targetId)}` : null,
   );
@@ -101,7 +97,7 @@ export default function AssessmentsPage() {
         {isAgent && (
           <label style={{ display: 'block', marginBottom: 12, fontWeight: 700, color: 'var(--primary-800)' }}>
             {t('selectClient')}
-            <select value={clientId} onChange={(e) => setClientId(e.target.value)} style={{ display: 'block', marginTop: 6, padding: 8, minWidth: 240 }}>
+            <select value={selectedClientId} onChange={(e) => setClientId(e.target.value)} style={{ display: 'block', marginTop: 6, padding: 8, minWidth: 240 }}>
               {(clientsApi.data?.clients ?? []).map((client) => (
                 <option key={client.id} value={client.id}>{client.firstName} {client.lastName} · {client.idNumber}</option>
               ))}

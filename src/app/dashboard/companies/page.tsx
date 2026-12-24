@@ -1,7 +1,9 @@
 'use client';
 
+import { useAuth } from '@/contexts/AuthContext';
 import { useLanguage } from '@/contexts/LanguageContext';
 import { useApi } from '@/lib/client-api';
+import { useState } from 'react';
 
 type CompaniesResp = {
   mislakaConfigured: boolean;
@@ -10,15 +12,35 @@ type CompaniesResp = {
   institutions: { id: string; code: string; nameHe: string; nameEn: string; kind: string }[];
 };
 
+type ClientOption = { id: string; firstName: string; lastName: string; idNumber: string };
+
 export default function CompaniesPage() {
   const { t } = useLanguage();
-  const { data, error, loading } = useApi<CompaniesResp>('/api/companies');
+  const { user, canAccess } = useAuth();
+  const isAgent = canAccess('agent');
+  const clientsApi = useApi<{ clients: ClientOption[] }>(isAgent ? '/api/clients' : null);
+  const [clientId, setClientId] = useState('');
+  const selectedClientId = clientId || clientsApi.data?.clients[0]?.id || '';
+  const targetId = isAgent ? selectedClientId : user?.id ?? '';
+  const { data, error, loading } = useApi<CompaniesResp>(
+    targetId ? `/api/companies?clientId=${encodeURIComponent(targetId)}` : null,
+  );
   const institutions = data?.institutions ?? [];
 
   return (
     <div className="animate-fadeIn" style={{ maxWidth: '1200px', margin: '0 auto' }}>
       <h1 style={{ fontSize: '28px', fontWeight: 800, color: 'var(--primary-800)', marginBottom: 8 }}>{t('companies')}</h1>
       <p style={{ color: 'var(--color-text-muted)', marginBottom: 20 }}>{t('companiesSubtitle')}</p>
+      {isAgent && (
+        <label style={{ display: 'block', marginBottom: 16, fontWeight: 700, color: 'var(--primary-800)' }}>
+          {t('selectClient')}
+          <select value={selectedClientId} onChange={(e) => setClientId(e.target.value)} style={{ display: 'block', marginTop: 6, padding: 8, minWidth: 240 }}>
+            {(clientsApi.data?.clients ?? []).map((client) => (
+              <option key={client.id} value={client.id}>{client.firstName} {client.lastName} · {client.idNumber}</option>
+            ))}
+          </select>
+        </label>
+      )}
       {error && <div style={{ color: '#c62828' }}>{error}</div>}
       {loading && <div>{t('loading')}</div>}
 

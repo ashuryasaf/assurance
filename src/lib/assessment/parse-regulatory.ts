@@ -161,15 +161,15 @@ export function parseRegulatoryPayload(
   const obj = asRecord(raw);
   if (obj) {
     if (Array.isArray(obj.pensionFunds) && (source === "maslaka" || source === "mislaka_api")) {
-      const snapshot = raw as MaslakaData;
+      const snapshot = normalizeMaslaka(raw as MaslakaData);
       return { facts: factsFromMaslaka(snapshot, sourceRef), snapshot };
     }
     if (Array.isArray(obj.policies) && source === "har_bituach") {
-      const snapshot = raw as HarBituachData;
+      const snapshot = normalizeHarBituach(raw as HarBituachData);
       return { facts: factsFromHarBituach(snapshot, sourceRef), snapshot };
     }
     if (Array.isArray(obj.accounts) && source === "gamal_net") {
-      const snapshot = raw as GamalNetData;
+      const snapshot = normalizeGamalNet(raw as GamalNetData);
       return { facts: factsFromGamalNet(snapshot, sourceRef), snapshot };
     }
     if (Array.isArray(obj.rows) || Array.isArray(obj.records) || Array.isArray(obj.policies)) {
@@ -201,6 +201,67 @@ function normaliseRow(row: Record<string, unknown>): Record<string, unknown> {
     out[mapHeader(k)] = v;
   }
   return out;
+}
+
+function normalizeMaslaka(data: MaslakaData): MaslakaData {
+  const pensionFunds = (data.pensionFunds ?? []).map((fund) => ({
+    ...fund,
+    fundName: String(fund.fundName ?? ""),
+    provider: String(fund.provider ?? ""),
+    accountNumber: String(fund.accountNumber ?? ""),
+    balance: roundMoney(safeNumber(fund.balance)),
+    monthlyContribution: roundMoney(safeNumber(fund.monthlyContribution)),
+    employerContribution: roundMoney(safeNumber(fund.employerContribution)),
+    managementFee: safeNumber(fund.managementFee),
+    investmentTrack: String(fund.investmentTrack ?? ""),
+    returns: Array.isArray(fund.returns) ? fund.returns : [],
+  }));
+  return {
+    pensionFunds,
+    totalSavings: roundMoney(
+      data.totalSavings ?? pensionFunds.reduce((sum, fund) => sum + fund.balance, 0),
+    ),
+    lastUpdate: data.lastUpdate || new Date().toISOString().slice(0, 10),
+  };
+}
+
+function normalizeHarBituach(data: HarBituachData): HarBituachData {
+  const policies = (data.policies ?? []).map((policy) => ({
+    ...policy,
+    policyNumber: String(policy.policyNumber ?? ""),
+    company: String(policy.company ?? ""),
+    type: String(policy.type ?? ""),
+    status: String(policy.status ?? ""),
+    premium: roundMoney(safeNumber(policy.premium)),
+    startDate: String(policy.startDate ?? ""),
+    endDate: String(policy.endDate ?? ""),
+    coverageDetails: String(policy.coverageDetails ?? ""),
+  }));
+  return {
+    policies,
+    totalPremium: roundMoney(data.totalPremium ?? policies.reduce((sum, policy) => sum + policy.premium, 0)),
+    lastUpdate: data.lastUpdate || new Date().toISOString().slice(0, 10),
+  };
+}
+
+function normalizeGamalNet(data: GamalNetData): GamalNetData {
+  const accounts = (data.accounts ?? []).map((account) => ({
+    ...account,
+    accountName: String(account.accountName ?? ""),
+    provider: String(account.provider ?? ""),
+    type: (["gemel", "hishtalmut", "kranot"].includes(String(account.type))
+      ? account.type
+      : "gemel") as "gemel" | "hishtalmut" | "kranot",
+    balance: roundMoney(safeNumber(account.balance)),
+    deposits: roundMoney(safeNumber(account.deposits)),
+    managementFee: safeNumber(account.managementFee),
+    returns: safeNumber(account.returns),
+  }));
+  return {
+    accounts,
+    totalBalance: roundMoney(data.totalBalance ?? accounts.reduce((sum, account) => sum + account.balance, 0)),
+    lastUpdate: data.lastUpdate || new Date().toISOString().slice(0, 10),
+  };
 }
 
 function parseTabular(text: string, source: FactSource, sourceRef?: string) {
