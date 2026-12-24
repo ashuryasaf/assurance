@@ -2,6 +2,7 @@ import { prisma } from "@/lib/db";
 import { requireUser } from "@/lib/dal";
 import { clientScopeIdsFor } from "@/lib/scope";
 import { handleError, ok } from "@/lib/api";
+import { roundMoney } from "@/lib/integrity/hash";
 
 export async function GET() {
   try {
@@ -9,7 +10,7 @@ export async function GET() {
     const ids = await clientScopeIdsFor(me);
     const clientFilter = ids ? { clientId: { in: ids } } : {};
 
-    const [policies, documents, portfolios, activity, regulatoryCount] = await Promise.all([
+    const [policies, documents, portfolios, activity, regulatoryReports, snapshots] = await Promise.all([
       prisma.policy.findMany({ where: clientFilter }),
       prisma.document.findMany({ where: clientFilter }),
       prisma.investmentPortfolio.findMany({
@@ -17,24 +18,36 @@ export async function GET() {
         include: { investments: true },
       }),
       prisma.activityLog.findMany({
-        where: ids
-          ? { OR: [{ userId: { in: ids } }, { userId: null }] }
-          : {},
+        where: ids ? { userId: { in: ids } } : {},
         orderBy: { createdAt: "desc" },
         take: 10,
       }),
-      prisma.regulatoryReport.count({ where: clientFilter }),
+      prisma.regulatoryReport.findMany({ where: clientFilter, select: { type: true } }),
+      prisma.portfolioSnapshot.findMany({
+        where: ids ? { clientId: { in: ids } } : {},
+        orderBy: { capturedAt: "asc" },
+      }),
     ]);
 
-    const totalInvestments = portfolios.reduce((s, p) => s + p.totalValue, 0);
-    const totalReturns = portfolios.reduce(
-      (s, p) => s + p.investments.reduce((si, i) => si + i.returns, 0),
-      0,
+    const totalInvestments = roundMoney(portfolios.reduce((s, p) => s + p.totalValue, 0));
+    const totalReturns = roundMoney(
+      portfolios.reduce((s, p) => s + p.investments.reduce((si, i) => si + i.returns, 0), 0),
     );
-    const totalPremium = policies.reduce((s, p) => s + p.premium, 0);
-    const policyDistribution = aggregateByType(policies);
-    const monthlyPremiums = generateMonthlyPremiums(totalPremium);
-    const investmentPerformance = generateInvestmentTimeline(totalInvestments);
+    const activePolicies = policies.filter((p) => p.status === "active");
+    const totalPremium = roundMoney(activePolicies.reduce((s, p) => s + monthlyPremium(p.premium, p.premiumFrequency), 0));
+    const policyDistribution = aggregateByType(activePolicies);
+    const monthlyPremiums = premiumsByMonth(policies);
+    const investmentPerformance = snapshotsToSeries(snapshots, totalInvestments, portfolios);
+
+    if (me.role === "client") {
+      const last = snapshots.filter((s) => s.clientId === me.id).at(-1);
+      const portfolio = portfolios.find((p) => p.clientId === me.id);
+      if (portfolio && (!last || last.totalValue !== portfolio.totalValue || daysBetween(last.capturedAt, new Date()) >= 1)) {
+        await prisma.portfolioSnapshot.create({
+          data: { clientId: me.id, totalValue: portfolio.totalValue, source: "portfolio" },
+        });
+      }
+    }
 
     return ok({
       summary: {
@@ -43,7 +56,12 @@ export async function GET() {
         totalDocuments: documents.length,
         totalInvestments,
         totalReturns,
-        regulatoryFeeds: regulatoryCount,
+        regulatoryFeeds: regulatoryReports.length,
+        regulatoryByType: {
+          maslaka: regulatoryReports.some((r) => r.type === "maslaka"),
+          har_bituach: regulatoryReports.some((r) => r.type === "har_bituach"),
+          gamal_net: regulatoryReports.some((r) => r.type === "gamal_net"),
+        },
       },
       policyDistribution,
       monthlyPremiums,
@@ -61,15 +79,21 @@ export async function GET() {
   }
 }
 
-function aggregateByType(policies: { type: string; premium: number }[]) {
+function monthlyPremium(premium: number, frequency: string): number {
+  if (frequency === "annual") return premium / 12;
+  if (frequency === "quarterly") return premium / 3;
+  return premium;
+}
+
+function aggregateByType(policies: { type: string; premium: number; premiumFrequency: string }[]) {
   const map = new Map<string, number>();
   for (const p of policies) {
-    map.set(p.type, (map.get(p.type) ?? 0) + p.premium);
+    map.set(p.type, (map.get(p.type) ?? 0) + monthlyPremium(p.premium, p.premiumFrequency));
   }
   const colors: Record<string, string> = {
-    life: "#1e3a6e",
-    health: "#2451a0",
-    car: "#3468c4",
+    life: "#16325c",
+    health: "#1f4e89",
+    car: "#2f6cb3",
     home: "#5b8ed8",
     pension: "#c9a227",
     investment: "#d4b44a",
@@ -92,29 +116,52 @@ function aggregateByType(policies: { type: string; premium: number }[]) {
   };
   return Array.from(map.entries()).map(([type, value]) => ({
     name: labels[type] ?? type,
-    value,
-    color: colors[type] ?? "#1e3a6e",
+    value: roundMoney(value),
+    color: colors[type] ?? "#16325c",
   }));
 }
 
 const HE_MONTHS = ["ינו", "פבר", "מרץ", "אפר", "מאי", "יונ", "יול", "אוג", "ספט", "אוק", "נוב", "דצמ"];
 
-function generateMonthlyPremiums(current: number) {
-  return HE_MONTHS.map((month, i) => ({
-    month,
-    value: Math.max(0, current - (11 - i) * Math.round(current * 0.005)),
-  }));
+function premiumsByMonth(policies: { premium: number; premiumFrequency: string; startDate: Date; endDate: Date; status: string }[]) {
+  const now = new Date();
+  return HE_MONTHS.map((month, i) => {
+    const monthEnd = new Date(Date.UTC(now.getUTCFullYear(), i + 1, 0, 23, 59, 59));
+    const monthStart = new Date(Date.UTC(now.getUTCFullYear(), i, 1));
+    const value = policies
+      .filter((p) => p.status === "active" && p.startDate <= monthEnd && p.endDate >= monthStart)
+      .reduce((s, p) => s + monthlyPremium(p.premium, p.premiumFrequency), 0);
+    return { month, value: roundMoney(value) };
+  });
 }
 
-function generateInvestmentTimeline(currentValue: number) {
-  if (!currentValue) {
-    return HE_MONTHS.map((month) => ({ month, value: 0 }));
-  }
-  const start = currentValue * 0.85;
-  return HE_MONTHS.map((month, i) => ({
-    month,
-    value: Math.round(start + ((currentValue - start) * i) / 11),
-  }));
+function snapshotsToSeries(
+  snapshots: { clientId: string; capturedAt: Date; totalValue: number }[],
+  current: number,
+  portfolios: { clientId: string; totalValue: number }[],
+) {
+  const now = new Date();
+  const clientIds = Array.from(new Set([
+    ...snapshots.map((s) => s.clientId),
+    ...portfolios.map((p) => p.clientId),
+  ]));
+  return HE_MONTHS.map((month, i) => {
+    const monthEnd = new Date(Date.UTC(now.getUTCFullYear(), i + 1, 0, 23, 59, 59));
+    let value = 0;
+    for (const clientId of clientIds) {
+      const last = snapshots.filter((s) => s.clientId === clientId && s.capturedAt <= monthEnd).at(-1);
+      if (last) value += last.totalValue;
+      else if (i === now.getUTCMonth()) {
+        value += portfolios.find((p) => p.clientId === clientId)?.totalValue ?? 0;
+      }
+    }
+    if (clientIds.length === 0 && i === now.getUTCMonth()) value = current;
+    return { month, value: roundMoney(value) };
+  });
+}
+
+function daysBetween(a: Date, b: Date): number {
+  return Math.abs(b.getTime() - a.getTime()) / 86400000;
 }
 
 function relativeTime(date: Date): string {

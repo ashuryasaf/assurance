@@ -33,7 +33,7 @@ export async function POST(req: Request) {
         bankName: data.bankName,
         accountType: data.accountType,
         balance: data.balance ?? null,
-        status: "connected",
+        status: "disconnected",
       },
     });
     return ok({ bank: serializeBank(created) }, { status: 201 });

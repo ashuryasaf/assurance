@@ -28,17 +28,17 @@ export default function LandingPage() {
   ];
 
   const stats = [
-    { value: '20+', label: t('yearsExperience') },
-    { value: '5,000+', label: t('trustedBy') },
-    { value: '15', label: t('certifiedAgents') },
-    { value: '98%', label: 'שביעות רצון לקוחות' },
+    { value: '360°', label: t('assessments') },
+    { value: 'מסלקה', label: t('maslakaHapensionit') },
+    { value: 'CRM', label: t('crm') },
+    { value: 'גבייה', label: t('billing') },
   ];
 
   return (
     <div style={{ minHeight: '100vh', background: 'white' }}>
       {/* Header */}
       <header style={{
-        background: 'linear-gradient(135deg, #0a1628, #1e3a6e)',
+        background: 'var(--gradient-hero)',
         padding: '0 40px',
         position: 'sticky',
         top: 0,
@@ -79,7 +79,7 @@ export default function LandingPage() {
 
       {/* Hero */}
       <section style={{
-        background: 'linear-gradient(135deg, #0a1628 0%, #1e3a6e 40%, #1a3060 80%, #0f2244 100%)',
+        background: 'var(--gradient-hero)',
         padding: '100px 40px', position: 'relative', overflow: 'hidden',
       }}>
         <div style={{
@@ -148,7 +148,7 @@ export default function LandingPage() {
       </section>
 
       {/* Stats */}
-      <section style={{ background: 'linear-gradient(135deg, #1e3a6e, #2451a0)', padding: '48px 40px' }}>
+      <section style={{ background: 'linear-gradient(135deg, #1d3d6c, #2c5594)', padding: '48px 40px' }}>
         <div style={{
           maxWidth: '1200px', margin: '0 auto', display: 'grid',
           gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: '32px', textAlign: 'center',
@@ -197,7 +197,7 @@ export default function LandingPage() {
               שירותי רשות שוק ההון
             </h2>
             <p style={{ color: '#6b7a9a', fontSize: '17px' }}>
-              חיבור ישיר למערכות רגולטוריות עם ניתוח AI
+              ייבוא נתוני מסלקה, הר הביטוח, גמל נט והר הכסף והערכה על העובדות שנשמרו
             </p>
           </div>
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))', gap: '24px' }}>
@@ -222,12 +222,12 @@ export default function LandingPage() {
       </section>
 
       {/* CTA */}
-      <section style={{ padding: '80px 40px', background: 'linear-gradient(135deg, #0a1628, #1e3a6e)', textAlign: 'center' }}>
+      <section style={{ padding: '80px 40px', background: 'var(--gradient-hero)', textAlign: 'center' }}>
         <div style={{ maxWidth: '600px', margin: '0 auto' }}>
           <div style={{ fontSize: '48px', marginBottom: '16px' }}>🛡️</div>
           <h2 style={{ color: 'white', fontSize: '36px', fontWeight: '800', marginBottom: '16px' }}>מוכן להתחיל?</h2>
           <p style={{ color: 'rgba(255,255,255,0.75)', fontSize: '17px', marginBottom: '32px' }}>
-            הצטרף לאלפי לקוחות שכבר נהנים מניהול ביטוח חכם עם AI
+            פתח תיק לקוח, ייבא נתוני מסלקה והפק הערכת כיסוי על בסיס עובדות שמורות
           </p>
           <div style={{ display: 'flex', gap: '16px', justifyContent: 'center', flexWrap: 'wrap' }}>
             <Link href="/register" style={{
@@ -245,7 +245,7 @@ export default function LandingPage() {
       </section>
 
       {/* Footer */}
-      <footer id="contact" style={{ background: '#0a1628', color: 'rgba(255,255,255,0.7)', padding: '60px 40px 30px' }}>
+      <footer id="contact" style={{ background: '#12203a', color: 'rgba(255,255,255,0.7)', padding: '60px 40px 30px' }}>
         <div style={{ maxWidth: '1200px', margin: '0 auto' }}>
           <div style={{
             display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))',

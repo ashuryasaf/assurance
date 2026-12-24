@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState, useCallback } from 'react';
+import { useEffect, useState, useCallback, useRef } from 'react';
 
 export async function apiFetch<T>(input: RequestInfo, init: RequestInit = {}): Promise<T> {
   const res = await fetch(input, {
@@ -42,22 +42,39 @@ export function useApi<T>(url: string | null) {
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState<boolean>(!!url);
 
+  const requestId = useRef(0);
+
   const refresh = useCallback(async () => {
-    if (!url) return;
+    if (!url) {
+      requestId.current += 1;
+      setData(null);
+      setError(null);
+      setLoading(false);
+      return;
+    }
+    const current = ++requestId.current;
     setLoading(true);
     setError(null);
     try {
       const result = await apiFetch<T>(url);
+      if (current !== requestId.current) return;
       setData(result);
     } catch (err) {
+      if (current !== requestId.current) return;
+      setData(null);
       setError((err as Error).message);
     } finally {
-      setLoading(false);
+      if (current === requestId.current) setLoading(false);
     }
   }, [url]);
 
   useEffect(() => {
-    if (!url) return;
+    setData(null);
+    if (!url) {
+      requestId.current += 1;
+      setLoading(false);
+      return;
+    }
     void refresh();
   }, [url, refresh]);
 

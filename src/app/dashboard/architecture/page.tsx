@@ -32,53 +32,51 @@ const diagrams: DiagramInfo[] = [
 
     subgraph "API Layer"
         API[REST API / Server Actions]
-        WSS[WebSocket Server]
         Upload[File Upload Service]
     end
 
     subgraph "Business Logic"
         PolicyEngine[Policy Management Engine]
-        AIEngine[AI Analysis Engine]
+        AssessEngine[Assessment Center]
         ReportEngine[Report Generator]
-        AffiliateEngine[Affiliate System]
-        RegEngine[Regulatory Compliance]
+        BillingEngine[Premium Billing]
+        CRMEngine[CRM keyed on Israeli ID]
+        RegEngine[Regulatory Import]
     end
 
     subgraph "External Integrations"
-        Maslaka[מסלקה פנסיונית API]
-        HarBituach[הר הביטוח API]
-        GamalNet[גמל נט API]
-        Banks[Bank APIs]
-        InsuranceCo[Insurance Companies]
+        Maslaka[מסלקה — file import / optional API]
+        HarBituach[הר הביטוח — file import]
+        GamalNet[גמל נט — file import]
+        Catalog[Institution catalog]
     end
 
     subgraph "Data Layer"
-        DB[(PostgreSQL Database)]
-        Cache[(Redis Cache)]
-        Storage[(Object Storage - S3)]
-        Search[(Elasticsearch)]
+        DB[(SQLite via Prisma)]
+        Storage[(Local document storage)]
     end
 
     UI --> API
     Auth --> API
     Dashboard --> API
     DocMgmt --> Upload
-    AIChat --> WSS
+    AIChat --> API
     API --> PolicyEngine
-    API --> AIEngine
+    API --> AssessEngine
     API --> ReportEngine
-    API --> AffiliateEngine
+    API --> BillingEngine
+    API --> CRMEngine
     API --> RegEngine
     RegEngine --> Maslaka
     RegEngine --> HarBituach
     RegEngine --> GamalNet
-    PolicyEngine --> InsuranceCo
+    PolicyEngine --> Catalog
     PolicyEngine --> DB
-    AIEngine --> DB
+    AssessEngine --> DB
     ReportEngine --> DB
-    Upload --> Storage
-    API --> Cache
-    API --> Search`,
+    BillingEngine --> DB
+    CRMEngine --> DB
+    Upload --> Storage`,
   },
   {
     key: 'user_hierarchy',
@@ -111,59 +109,51 @@ const diagrams: DiagramInfo[] = [
     key: 'data_flow',
     title: 'זרימת נתונים',
     icon: '🔄',
-    description: 'תהליך עיבוד נתונים ומסמכים עם AI',
+    description: 'ייבוא עובדות, הערכה ושמירה עם חותמת שלמות',
     mermaid: `graph LR
     subgraph "Input Sources"
-        PDF[📄 PDF Documents]
-        XLS[📊 Excel Files]
-        ZIP[📦 ZIP Archives]
-        API_IN[🔗 API Data]
-        SCAN[📷 Scanned Docs]
+        CSV[CSV / JSON clearinghouse export]
+        POL[Agency policies]
+        DOC[Uploaded documents]
+        CRM[CRM leads]
     end
 
-    subgraph "Processing Pipeline"
-        UPLOAD[📤 Upload Service]
-        PARSE[🔍 Document Parser]
-        OCR[👁️ OCR Engine]
-        AI[🤖 AI Analysis]
-        EXTRACT[📋 Data Extraction]
+    subgraph "Integrity Pipeline"
+        ID[Israeli ID checksum]
+        HASH[SHA-256 of source file]
+        PARSE[Fact parser]
+        MATCH[Institution match]
+        DEDUPE[Dedupe stored facts]
     end
 
-    subgraph "AI Analysis"
-        NLP[Natural Language Processing]
-        RISK[Risk Assessment]
-        REC[Recommendations Engine]
-        COMP[Compliance Check]
+    subgraph "Assessment Center"
+        C360[Customer 360]
+        GAPS[Coverage / pension / fee findings]
+        SEAL[Integrity envelope]
     end
 
     subgraph "Output"
-        REPORT[📊 Reports]
-        INSIGHT[💡 AI Insights]
-        ALERT[🔔 Alerts]
-        DASH[📱 Dashboard]
+        FACTS[(AssessmentFact)]
+        ASM[(Assessment + findings)]
+        BILL[(PremiumInvoice)]
+        DASH[Dashboard]
     end
 
-    PDF --> UPLOAD
-    XLS --> UPLOAD
-    ZIP --> UPLOAD
-    API_IN --> PARSE
-    SCAN --> OCR
-
-    UPLOAD --> PARSE
-    OCR --> PARSE
-    PARSE --> AI
-    PARSE --> EXTRACT
-
-    AI --> NLP
-    AI --> RISK
-    AI --> REC
-    AI --> COMP
-
-    NLP --> REPORT
-    RISK --> INSIGHT
-    REC --> ALERT
-    COMP --> DASH
-    EXTRACT --> REPORT`,
+    CSV --> HASH
+    HASH --> PARSE
+    POL --> PARSE
+    DOC --> HASH
+    CRM --> ID
+    PARSE --> MATCH
+    MATCH --> DEDUPE
+    DEDUPE --> FACTS
+    FACTS --> C360
+    C360 --> GAPS
+    GAPS --> SEAL
+    SEAL --> ASM
+    POL --> BILL
+    ASM --> DASH
+    BILL --> DASH`,
   },
   {
     key: 'deployment',
@@ -180,37 +170,25 @@ const diagrams: DiagramInfo[] = [
         subgraph "Web Service"
             NEXT[Next.js 16 App<br/>Standalone Mode]
         end
-        subgraph "Workers"
-            WORKER[Background Workers<br/>Report Generation<br/>AI Processing]
-        end
         subgraph "Database"
-            PG[(PostgreSQL)]
-            REDIS[(Redis)]
+            SQLITE[(SQLite ./data/app.db)]
+        end
+        subgraph "Files"
+            DISK[Local upload storage]
         end
     end
 
-    subgraph "External Services"
-        S3[AWS S3 / Object Storage<br/>Document Storage]
-        AI_API[OpenAI API<br/>AI Analysis]
-        EMAIL[Email Service<br/>service@assurance.co.il]
-        SMS[SMS Gateway]
-    end
-
-    subgraph "Israeli Gov APIs"
-        GOV[רשות שוק ההון APIs]
+    subgraph "Optional live feeds"
+        MISLAKA[Mislaka API if MISLAKA_API_TOKEN]
+        FILES[Clearinghouse file import]
     end
 
     DNS --> CF
     CF --> NEXT
-    NEXT --> PG
-    NEXT --> REDIS
-    NEXT --> S3
-    NEXT --> AI_API
-    WORKER --> PG
-    WORKER --> AI_API
-    WORKER --> GOV
-    NEXT --> EMAIL
-    NEXT --> SMS`,
+    NEXT --> SQLITE
+    NEXT --> DISK
+    NEXT --> MISLAKA
+    NEXT --> FILES`,
   },
   {
     key: 'entity',
@@ -223,6 +201,13 @@ const diagrams: DiagramInfo[] = [
     USER ||--o{ RECORDING : creates
     USER }o--|| AGENCY : belongs_to
     USER ||--o{ AI_CONVERSATION : has
+    USER ||--o{ ASSESSMENT : assessed
+    USER ||--o{ ASSESSMENT_FACT : facts
+    USER ||--o{ PREMIUM_INVOICE : billed
+    INSTITUTION ||--o{ POLICY : underwrites
+    POLICY ||--o{ PREMIUM_INVOICE : invoices
+    PREMIUM_INVOICE ||--o{ PAYMENT : paid_by
+    ASSESSMENT ||--o{ ASSESSMENT_FINDING : findings
 
     AGENCY ||--o{ AGENCY : has_sub_agencies
     AGENCY ||--o{ USER : employs
@@ -284,6 +269,21 @@ const diagrams: DiagramInfo[] = [
         enum status
         string clientId FK
         string policyId FK
+        string sha256
+    }
+
+    ASSESSMENT {
+        string id PK
+        string clientId FK
+        int score
+        string integritySha256
+    }
+
+    PREMIUM_INVOICE {
+        string id PK
+        string policyId FK
+        number amount
+        string status
     }`,
   },
 ];

@@ -1,5 +1,6 @@
 'use client';
 
+import { useAuth } from '@/contexts/AuthContext';
 import { useLanguage } from '@/contexts/LanguageContext';
 import { apiFetch, useApi } from '@/lib/client-api';
 import type {
@@ -12,11 +13,21 @@ import { useState } from 'react';
 
 type TabType = 'maslaka' | 'har_bituach' | 'gamal_net';
 
+type ClientOption = { id: string; firstName: string; lastName: string; idNumber: string };
+
 export default function RegulatoryPage() {
   const { t } = useLanguage();
+  const { user, canAccess } = useAuth();
+  const isAgent = canAccess('agent');
+  const clientsApi = useApi<{ clients: ClientOption[] }>(isAgent ? '/api/clients' : null);
+  const [clientId, setClientId] = useState('');
+  const selectedClientId = clientId || clientsApi.data?.clients[0]?.id || '';
+  const targetId = isAgent ? selectedClientId : user?.id ?? '';
   const [activeTab, setActiveTab] = useState<TabType>('maslaka');
   const [loading, setLoading] = useState(false);
-  const { data, refresh, error } = useApi<{ reports: RegulatoryReport[] }>('/api/regulatory');
+  const { data, refresh, error } = useApi<{ reports: RegulatoryReport[] }>(
+    targetId ? `/api/regulatory?clientId=${encodeURIComponent(targetId)}` : null,
+  );
   const reports = data?.reports ?? [];
   const report = reports.find(r => r.type === activeTab);
 
@@ -27,13 +38,31 @@ export default function RegulatoryPage() {
   ];
 
   const handleFetch = async () => {
+    if (!targetId) return;
     setLoading(true);
     try {
       await apiFetch('/api/regulatory', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ type: activeTab }),
+        body: JSON.stringify({ type: activeTab, clientId: targetId || undefined }),
       });
+      await refresh();
+    } catch (err) {
+      console.error(err);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleImport = async (file: File | null) => {
+    if (!file || !targetId) return;
+    setLoading(true);
+    try {
+      const form = new FormData();
+      form.set('source', activeTab);
+      if (targetId) form.set('clientId', targetId);
+      form.set('file', file);
+      await apiFetch('/api/assessments/import', { method: 'POST', body: form });
       await refresh();
     } catch (err) {
       console.error(err);
@@ -45,6 +74,11 @@ export default function RegulatoryPage() {
   const maslaka = activeTab === 'maslaka' ? (report?.data as MaslakaData | undefined) : undefined;
   const harBituach = activeTab === 'har_bituach' ? (report?.data as HarBituachData | undefined) : undefined;
   const gamalNet = activeTab === 'gamal_net' ? (report?.data as GamalNetData | undefined) : undefined;
+  const displayedTotal = (total: number | undefined, rows: number[]) => {
+    const sum = Math.round(rows.reduce((acc, value) => acc + (value ?? 0), 0) * 100) / 100;
+    if ((total == null || total === 0) && sum > 0) return sum;
+    return total ?? sum;
+  };
 
   return (
     <div className="animate-fadeIn" style={{ maxWidth: '1400px', margin: '0 auto' }}>
@@ -84,6 +118,17 @@ export default function RegulatoryPage() {
         ))}
       </div>
 
+      {isAgent && (
+        <label style={{ display: 'block', marginBottom: 16, fontWeight: 700, color: '#1e3a6e' }}>
+          {t('selectClient')}
+          <select value={selectedClientId} onChange={(e) => setClientId(e.target.value)} style={{ display: 'block', marginTop: 6, padding: 8, minWidth: 240 }}>
+            {(clientsApi.data?.clients ?? []).map((client) => (
+              <option key={client.id} value={client.id}>{client.firstName} {client.lastName} · {client.idNumber}</option>
+            ))}
+          </select>
+        </label>
+      )}
+
       <div style={{ marginBottom: '24px', display: 'flex', gap: '12px', alignItems: 'center' }}>
         <button
           onClick={handleFetch}
@@ -96,6 +141,14 @@ export default function RegulatoryPage() {
         >
           {loading ? '⏳' : '🔄'} {loading ? t('analyzing') : t('fetchData')}
         </button>
+        <label style={{
+          padding: '12px 24px', borderRadius: '10px', cursor: 'pointer',
+          background: 'white', color: '#1e3a6e', fontWeight: 700, fontSize: 14,
+          border: '1px solid #dae8f8',
+        }}>
+          ייבוא קובץ
+          <input type="file" accept=".json,.csv,.txt" hidden onChange={(e) => handleImport(e.target.files?.[0] ?? null)} />
+        </label>
         {report?.fetchedAt && (
           <span style={{ color: '#6b7a9a', fontSize: '13px' }}>
             {t('lastUpdate')}: {report.fetchedAt}
@@ -103,7 +156,7 @@ export default function RegulatoryPage() {
         )}
         {!report && !loading && (
           <span style={{ color: '#856404', fontSize: '13px' }}>
-            עדיין לא נטענו נתונים. לחץ על כפתור הסנכרון.
+            עדיין לא יובאו נתונים. העלה ייצוא מסלקה / הר הביטוח / גמל נט.
           </span>
         )}
       </div>
@@ -114,7 +167,7 @@ export default function RegulatoryPage() {
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
               <div>
                 <div style={{ fontSize: '14px', opacity: 0.8 }}>{t('totalSavings')}</div>
-                <div style={{ fontSize: '32px', fontWeight: '800' }}>₪{(maslaka.totalSavings ?? 0).toLocaleString()}</div>
+                <div style={{ fontSize: '32px', fontWeight: '800' }}>₪{displayedTotal(maslaka.totalSavings, (maslaka.pensionFunds ?? []).map((fund) => fund.balance ?? 0)).toLocaleString()}</div>
               </div>
               <span style={{ fontSize: '48px' }}>🏦</span>
             </div>
@@ -127,14 +180,14 @@ export default function RegulatoryPage() {
                   <h3 style={{ fontSize: '17px', fontWeight: '700', color: '#1e3a6e' }}>{fund.fundName}</h3>
                   <div style={{ color: '#6b7a9a', fontSize: '13px' }}>{fund.provider} • {fund.accountNumber}</div>
                 </div>
-                <div style={{ fontSize: '22px', fontWeight: '800', color: '#1e3a6e' }}>₪{fund.balance.toLocaleString()}</div>
+                <div style={{ fontSize: '22px', fontWeight: '800', color: '#1e3a6e' }}>₪{(Math.round((fund.balance ?? 0) * 100) / 100).toLocaleString()}</div>
               </div>
               <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: '12px' }}>
                 {[
-                  { label: t('monthlyContribution'), value: `₪${fund.monthlyContribution.toLocaleString()}` },
-                  { label: 'הפקדת מעסיק', value: `₪${fund.employerContribution.toLocaleString()}` },
-                  { label: t('managementFee'), value: `${fund.managementFee}%` },
-                  { label: t('investmentTrack'), value: fund.investmentTrack },
+                  { label: t('monthlyContribution'), value: `₪${(fund.monthlyContribution ?? 0).toLocaleString()}` },
+                  { label: 'הפקדת מעסיק', value: `₪${(fund.employerContribution ?? 0).toLocaleString()}` },
+                  { label: t('managementFee'), value: `${fund.managementFee ?? 0}%` },
+                  { label: t('investmentTrack'), value: fund.investmentTrack || '—' },
                 ].map(c => (
                   <div key={c.label} style={{ padding: '10px', background: '#f0f6ff', borderRadius: '10px' }}>
                     <div style={{ fontSize: '11px', color: '#6b7a9a' }}>{c.label}</div>
@@ -168,7 +221,7 @@ export default function RegulatoryPage() {
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
               <div>
                 <div style={{ fontSize: '14px', opacity: 0.8 }}>{t('totalPremiumLabel')}</div>
-                <div style={{ fontSize: '32px', fontWeight: '800' }}>₪{(harBituach.totalPremium ?? 0).toLocaleString()}/חודש</div>
+                <div style={{ fontSize: '32px', fontWeight: '800' }}>₪{displayedTotal(harBituach.totalPremium, (harBituach.policies ?? []).map((policy) => policy.premium ?? 0)).toLocaleString()}/חודש</div>
               </div>
               <span style={{ fontSize: '48px' }}>🏔️</span>
             </div>
@@ -194,7 +247,7 @@ export default function RegulatoryPage() {
                         {p.status}
                       </span>
                     </td>
-                    <td style={{ padding: '12px 16px', fontSize: '13px', fontWeight: '600' }}>₪{p.premium}</td>
+                    <td style={{ padding: '12px 16px', fontSize: '13px', fontWeight: '600' }}>₪{p.premium ?? 0}</td>
                     <td style={{ padding: '12px 16px', fontSize: '13px' }}>{p.startDate}</td>
                     <td style={{ padding: '12px 16px', fontSize: '13px' }}>{p.endDate}</td>
                     <td style={{ padding: '12px 16px', fontSize: '12px', color: '#6b7a9a' }}>{p.coverageDetails}</td>
@@ -212,7 +265,7 @@ export default function RegulatoryPage() {
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
               <div>
                 <div style={{ fontSize: '14px', opacity: 0.8 }}>{t('totalBalance')}</div>
-                <div style={{ fontSize: '32px', fontWeight: '800' }}>₪{(gamalNet.totalBalance ?? 0).toLocaleString()}</div>
+                <div style={{ fontSize: '32px', fontWeight: '800' }}>₪{displayedTotal(gamalNet.totalBalance, (gamalNet.accounts ?? []).map((account) => account.balance ?? 0)).toLocaleString()}</div>
               </div>
               <span style={{ fontSize: '48px' }}>💼</span>
             </div>
@@ -226,24 +279,24 @@ export default function RegulatoryPage() {
                   <div style={{ color: '#6b7a9a', fontSize: '13px' }}>{acc.provider}</div>
                 </div>
                 <div style={{ textAlign: 'end' }}>
-                  <div style={{ fontSize: '20px', fontWeight: '800', color: '#1e3a6e' }}>₪{acc.balance.toLocaleString()}</div>
+                  <div style={{ fontSize: '20px', fontWeight: '800', color: '#1e3a6e' }}>₪{(acc.balance ?? 0).toLocaleString()}</div>
                   <span style={{
                     fontSize: '12px', fontWeight: '600', padding: '2px 8px', borderRadius: '8px',
-                    background: acc.returns >= 0 ? '#e8f5e9' : '#fce4ec',
-                    color: acc.returns >= 0 ? '#2e7d32' : '#c62828',
+                    background: (acc.returns ?? 0) >= 0 ? '#e8f5e9' : '#fce4ec',
+                    color: (acc.returns ?? 0) >= 0 ? '#2e7d32' : '#c62828',
                   }}>
-                    {acc.returns > 0 ? '+' : ''}{acc.returns}%
+                    {(acc.returns ?? 0) > 0 ? '+' : ''}{acc.returns ?? 0}%
                   </span>
                 </div>
               </div>
               <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '10px' }}>
                 <div style={{ padding: '10px', background: '#f0f6ff', borderRadius: '10px' }}>
                   <div style={{ fontSize: '11px', color: '#6b7a9a' }}>הפקדה חודשית</div>
-                  <div style={{ fontSize: '16px', fontWeight: '700', color: '#1e3a6e' }}>₪{acc.deposits}</div>
+                  <div style={{ fontSize: '16px', fontWeight: '700', color: '#1e3a6e' }}>₪{acc.deposits ?? 0}</div>
                 </div>
                 <div style={{ padding: '10px', background: '#f0f6ff', borderRadius: '10px' }}>
                   <div style={{ fontSize: '11px', color: '#6b7a9a' }}>{t('managementFee')}</div>
-                  <div style={{ fontSize: '16px', fontWeight: '700', color: '#1e3a6e' }}>{acc.managementFee}%</div>
+                  <div style={{ fontSize: '16px', fontWeight: '700', color: '#1e3a6e' }}>{acc.managementFee ?? 0}%</div>
                 </div>
                 <div style={{ padding: '10px', background: '#f0f6ff', borderRadius: '10px' }}>
                   <div style={{ fontSize: '11px', color: '#6b7a9a' }}>סוג</div>

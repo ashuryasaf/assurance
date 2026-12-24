@@ -9,7 +9,7 @@ const schema = z.object({
   conversationId: z.string().optional(),
 });
 
-type Topic = "policies" | "regulatory" | "investments" | "documents" | "affiliate" | "default";
+type Topic = "policies" | "regulatory" | "investments" | "documents" | "affiliate" | "assessment" | "default";
 
 function classify(message: string): Topic {
   const lower = message.toLowerCase();
@@ -20,6 +20,13 @@ function classify(message: string): Topic {
     lower.includes("חיסכון")
   )
     return "policies";
+  if (
+    lower.includes("assessment") ||
+    lower.includes("הערכ") ||
+    lower.includes("כיסוי") ||
+    lower.includes("סיכון")
+  )
+    return "assessment";
   if (
     lower.includes("regulatory") ||
     lower.includes("מסלקה") ||
@@ -65,14 +72,18 @@ async function buildResponse(user: CurrentUser, topic: Topic): Promise<string> {
   switch (topic) {
     case "policies": {
       const policies = await prisma.policy.findMany({ where: filter });
-      const total = policies.reduce((s, p) => s + p.premium, 0);
+      const total = policies.reduce((s, p) => {
+        if (p.premiumFrequency === "annual") return s + p.premium / 12;
+        if (p.premiumFrequency === "quarterly") return s + p.premium / 3;
+        return s + p.premium;
+      }, 0);
       const types = new Set(policies.map((p) => p.type));
-      return `יש לך ${policies.length} פוליסות (${Array.from(types).join(", ")}). פרמיה חודשית כוללת: ₪${total.toLocaleString()}.`;
+      return `יש לך ${policies.length} פוליסות (${Array.from(types).join(", ")}). פרמיה חודשית כוללת: ₪${(Math.round(total * 100) / 100).toLocaleString()}.`;
     }
     case "regulatory": {
       const reports = await prisma.regulatoryReport.findMany({ where: filter });
       if (reports.length === 0)
-        return "טרם נטענו נתונים רגולטוריים. גש לעמוד 'הר הביטוח / מסלקה' כדי להתחיל.";
+        return "טרם יובאו נתונים רגולטוריים. גש לעמוד 'הר הביטוח / מסלקה' והעלה ייצוא מסלקה כדי להתחיל.";
       const summary = reports.map((r) => `${r.type}: ${r.status}`).join(", ");
       return `נתונים רגולטוריים מעודכנים: ${summary}.`;
     }
@@ -103,8 +114,18 @@ async function buildResponse(user: CurrentUser, topic: Topic): Promise<string> {
       const referrals = affiliates.reduce((s, a) => s + a.referrals, 0);
       return `${affiliates.length} שותפים פעילים, ${referrals} הפניות, רווח כולל: ₪${earnings.toLocaleString()}.`;
     }
+    case "assessment": {
+      const latest = await prisma.assessment.findFirst({
+        where: filter,
+        orderBy: { createdAt: "desc" },
+        include: { findings: { take: 5 } },
+      });
+      if (!latest) return "טרם הופקה הערכה. ייבא נתוני מסלקה והרץ הערכה במרכז ההערכות.";
+      const findings = latest.findings.map((f) => f.title).join("; ") || "לא נמצאו ממצאים חריגים";
+      return `הערכה אחרונה: ציון סיכון ${latest.score}, ממצאים: ${findings}.`;
+    }
     default:
-      return "אני כאן לעזור לך עם שאלות בנושא ביטוח, פנסיה, מסמכים והשקעות. נסה לשאול על 'הפוליסות שלי', 'תיק השקעות' או 'מסמכים'.";
+      return "אני כאן לעזור לך עם שאלות בנושא ביטוח, פנסיה, מסמכים, הערכות והשקעות. נסה לשאול על 'הפוליסות שלי', 'הערכה', 'תיק השקעות' או 'מסמכים'.";
   }
 }
 

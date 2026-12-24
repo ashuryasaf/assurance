@@ -8,6 +8,8 @@ import { handleError, ok, parseJSON, err } from "@/lib/api";
 import { safeJSON } from "@/lib/json";
 import { CUSTOMER_TYPES, type CustomerType } from "@/lib/crm/workflow";
 import { crmCustomerTypePermission } from "@/lib/crm/access";
+import { isValidIsraeliId, normaliseIsraeliId } from "@/lib/identity/israeli-id";
+import { findUserByIsraeliId } from "@/lib/identity/lookup";
 
 const DEFAULT_PERMISSIONS: Record<string, string[]> = {
   client: ["view_own"],
@@ -111,8 +113,14 @@ export async function PUT(req: Request) {
     if (invite.email && invite.email.toLowerCase().trim() !== email) {
       return err(403, "This invite was issued for a different email address");
     }
+    const idNumber = normaliseIsraeliId(data.idNumber);
+    if (!idNumber || !isValidIsraeliId(idNumber)) {
+      return err(400, "Invalid Israeli ID number");
+    }
     const existing = await prisma.user.findUnique({ where: { email } });
     if (existing) return err(409, "Email already registered");
+    const existingId = await findUserByIsraeliId(idNumber);
+    if (existingId) return err(409, "ID number already registered");
 
     const passwordHash = await bcrypt.hash(data.password, 10);
     const permissions = invite.permissions
@@ -126,7 +134,7 @@ export async function PUT(req: Request) {
         firstName: data.firstName,
         lastName: data.lastName,
         phone: data.phone,
-        idNumber: data.idNumber,
+        idNumber,
         role: invite.role,
         permissions: JSON.stringify(permissions),
         agencyId: invite.agencyId,

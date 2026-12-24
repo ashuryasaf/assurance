@@ -18,8 +18,9 @@ export default function MarketplacePage() {
   const { t } = useLanguage();
   const [search, setSearch] = useState('');
   const [category, setCategory] = useState('all');
-  const { data, loading, error } = useApi<{ products: Product[] }>('/api/marketplace');
+  const { data, loading, error } = useApi<{ products: Product[]; institutions?: { id: string; nameHe: string; kind: string }[] }>('/api/marketplace');
   const products = data?.products ?? [];
+  const institutions = data?.institutions ?? [];
 
   const categories = ['all', ...new Set(products.map(p => p.category))];
   const filtered = products.filter(p => {
@@ -52,6 +53,21 @@ export default function MarketplacePage() {
       </div>
 
       {loading && <div style={{ color: '#6b7a9a' }}>טוען מוצרים...</div>}
+      {!loading && products.length === 0 && (
+        <div className="card" style={{ padding: 20, marginBottom: 20, color: '#6b7a9a' }}>
+          אין מוצרים מתומחרים במאגר. להלן מאגר היצרנים המורשים לחיבור והשוואה.
+        </div>
+      )}
+      {products.length === 0 && (
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(220px, 1fr))', gap: 12, marginBottom: 20 }}>
+          {institutions.map((inst) => (
+            <div key={inst.id} className="card" style={{ padding: 16 }}>
+              <div style={{ fontWeight: 700, color: '#1e3a6e' }}>{inst.nameHe}</div>
+              <div style={{ fontSize: 12, color: '#6b7a9a' }}>{inst.kind}</div>
+            </div>
+          ))}
+        </div>
+      )}
 
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(320px, 1fr))', gap: '16px' }}>
         {filtered.map(product => (

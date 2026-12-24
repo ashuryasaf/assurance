@@ -4,6 +4,8 @@ import { requireUser, HttpError } from "@/lib/dal";
 import { canAccessClient } from "@/lib/scope";
 import { handleError, ok, parseJSON, err } from "@/lib/api";
 import { serializeRegulatory } from "@/lib/serializers";
+import { runAssessment } from "@/lib/assessment/persist";
+import { isMislakaConfigured } from "@/lib/mislaka/client";
 
 export async function GET(req: Request) {
   try {
@@ -17,7 +19,11 @@ export async function GET(req: Request) {
       where: { clientId },
       orderBy: { createdAt: "desc" },
     });
-    return ok({ reports: reports.map((r) => serializeRegulatory(r)) });
+    return ok({
+      reports: reports.map((r) => serializeRegulatory(r)),
+      mislakaConfigured: false,
+      mislakaTokenPresent: isMislakaConfigured(),
+    });
   } catch (error) {
     return handleError(error);
   }
@@ -28,9 +34,6 @@ const fetchSchema = z.object({
   clientId: z.string().optional(),
 });
 
-// Trigger a "fetch" of regulatory data. In production this would call the
-// Israeli Ministry of Finance / מסלקה / הר הביטוח / גמל נט APIs. For now we
-// re-stamp the existing record's fetchedAt and analyzedAt timestamps.
 export async function POST(req: Request) {
   try {
     const me = await requireUser();
@@ -42,16 +45,28 @@ export async function POST(req: Request) {
     const existing = await prisma.regulatoryReport.findUnique({
       where: { clientId_type: { clientId, type: body.type } },
     });
-    if (!existing) return err(404, "No regulatory data on file. Connect first.");
+    if (!existing) {
+      return err(404, "No imported regulatory data on file. Upload a clearinghouse export first.");
+    }
+
+    const assessment = await runAssessment(clientId, me.id);
+    const insights = assessment.findings.map((f) => `${f.title}: ${f.detail}`);
     const updated = await prisma.regulatoryReport.update({
       where: { id: existing.id },
       data: {
         status: "analyzed",
-        fetchedAt: new Date(),
         analyzedAt: new Date(),
+        aiInsights: JSON.stringify(insights),
       },
     });
-    return ok({ report: serializeRegulatory(updated) });
+    return ok({
+      report: serializeRegulatory(updated),
+      assessment: {
+        id: assessment.assessment.id,
+        score: assessment.assessment.score,
+        integritySha256: assessment.assessment.integritySha256,
+      },
+    });
   } catch (error) {
     return handleError(error);
   }

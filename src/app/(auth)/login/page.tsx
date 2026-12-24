@@ -32,7 +32,7 @@ export default function LoginPage() {
   return (
     <div style={{
       minHeight: '100vh', display: 'flex', alignItems: 'center', justifyContent: 'center',
-      background: 'linear-gradient(135deg, #0a1628 0%, #1e3a6e 50%, #0f2244 100%)',
+      background: 'var(--gradient-hero)',
       padding: '20px',
     }}>
       <div style={{ position: 'absolute', top: '20px', insetInlineEnd: '20px' }}>
