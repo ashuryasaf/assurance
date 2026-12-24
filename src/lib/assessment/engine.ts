@@ -48,21 +48,56 @@ function preferRank(fact: AssessmentFactInput, prefer: "policy" | "imported"): n
   return preferred ? 1 : 0;
 }
 
-function chooseNumberedSurvivor(
-  left: AssessmentFactInput,
-  right: AssessmentFactInput,
-  prefer: "policy" | "imported",
-): AssessmentFactInput {
-  const leftAmount = holdingAmount(left);
-  const rightAmount = holdingAmount(right);
-  if (Boolean(leftAmount) !== Boolean(rightAmount)) return leftAmount ? left : right;
-  return preferRank(left, prefer) >= preferRank(right, prefer) ? left : right;
+function holdingBalance(fact: AssessmentFactInput): string {
+  const amount = fact.value.balance;
+  if (amount == null || amount === "") return "";
+  return String(roundMoney(safeNumber(amount)));
 }
 
 function holdingAmount(fact: AssessmentFactInput): string {
   const amount = fact.value.balance ?? fact.value.premium ?? fact.value.coverageAmount;
   if (amount == null || amount === "") return "";
   return String(roundMoney(safeNumber(amount)));
+}
+
+function fillMissing(base: Record<string, unknown>, extra: Record<string, unknown>): Record<string, unknown> {
+  const merged = { ...base };
+  for (const [key, value] of Object.entries(extra)) {
+    if (value == null || value === "") continue;
+    if (merged[key] == null || merged[key] === "") merged[key] = value;
+  }
+  return merged;
+}
+
+function mergeNumberedHoldings(
+  left: AssessmentFactInput,
+  right: AssessmentFactInput,
+  prefer: "policy" | "imported",
+): AssessmentFactInput {
+  const leftBalance = holdingBalance(left);
+  const rightBalance = holdingBalance(right);
+  let primary = left;
+  let secondary = right;
+  if (Boolean(leftBalance) !== Boolean(rightBalance)) {
+    primary = leftBalance ? left : right;
+    secondary = leftBalance ? right : left;
+  } else if (preferRank(right, prefer) > preferRank(left, prefer)) {
+    primary = right;
+    secondary = left;
+  } else if (
+    preferRank(right, prefer) === preferRank(left, prefer) &&
+    !holdingInstitution(left) &&
+    holdingInstitution(right)
+  ) {
+    primary = right;
+    secondary = left;
+  }
+
+  return {
+    ...primary,
+    label: firstText(primary.label, secondary.label) || primary.label,
+    value: fillMissing(primary.value, secondary.value),
+  };
 }
 
 function looseIdentity(fact: AssessmentFactInput): string {
@@ -98,7 +133,7 @@ function uniqueByAccount(facts: AssessmentFactInput[], prefer: "policy" | "impor
       }
       const existing = numbered.findIndex((other) => sameNumberedHolding(other, fact));
       if (existing >= 0) {
-        numbered[existing] = chooseNumberedSurvivor(numbered[existing], fact, prefer);
+        numbered[existing] = mergeNumberedHoldings(numbered[existing], fact, prefer);
         continue;
       }
       numbered.push(fact);
@@ -113,26 +148,26 @@ function uniqueByAccount(facts: AssessmentFactInput[], prefer: "policy" | "impor
       .filter((index) => index >= 0);
     if (matchIndexes.length === 1) {
       const index = matchIndexes[0];
-      numbered[index] = chooseNumberedSurvivor(numbered[index], fact, prefer);
+      numbered[index] = mergeNumberedHoldings(numbered[index], fact, prefer);
       continue;
     }
     if (matchIndexes.length > 1) {
-      const amount = holdingAmount(fact);
+      const amount = holdingBalance(fact) || holdingAmount(fact);
       const amountMatches = amount
-        ? matchIndexes.filter((index) => holdingAmount(numbered[index]) === amount)
+        ? matchIndexes.filter((index) => (holdingBalance(numbered[index]) || holdingAmount(numbered[index])) === amount)
         : [];
       if (amountMatches.length === 1) {
         const index = amountMatches[0];
-        numbered[index] = chooseNumberedSurvivor(numbered[index], fact, prefer);
+        numbered[index] = mergeNumberedHoldings(numbered[index], fact, prefer);
         continue;
       }
-      if (!amount || amountMatches.length > 1) continue;
+      if (amount && amountMatches.length > 1) continue;
     }
     const unlabeledMatch = numbered.findIndex(
       (other) => accountNumberOf(other) === accountNumberOf(fact) && !holdingInstitution(other),
     );
     if (unlabeledMatch >= 0) {
-      numbered[unlabeledMatch] = chooseNumberedSurvivor(numbered[unlabeledMatch], fact, prefer);
+      numbered[unlabeledMatch] = mergeNumberedHoldings(numbered[unlabeledMatch], fact, prefer);
       continue;
     }
     numbered.push(fact);
