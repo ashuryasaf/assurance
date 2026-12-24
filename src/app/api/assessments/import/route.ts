@@ -5,7 +5,7 @@ import { handleError, ok, err } from "@/lib/api";
 import { collectEmbeddedIsraeliIds, parseRegulatoryPayload } from "@/lib/assessment/parse-regulatory";
 import { replaceImportedFacts, runAssessment } from "@/lib/assessment/persist";
 import { sha256Hex } from "@/lib/integrity/hash";
-import { isValidIsraeliId, normaliseIsraeliId } from "@/lib/identity/israeli-id";
+import { asIsraeliId, isValidIsraeliId, normaliseIsraeliId } from "@/lib/identity/israeli-id";
 import type { FactSource } from "@/lib/assessment/types";
 
 const SOURCES = new Set(["maslaka", "har_bituach", "gamal_net"]);
@@ -40,7 +40,7 @@ export async function POST(req: Request) {
     const clientIdNumber = normaliseIsraeliId(client.idNumber);
     const embeddedIds = Array.from(new Set([
       ...collectEmbeddedIsraeliIds(rawText),
-      ...parsed.facts.map((fact) => normaliseIsraeliId(String(fact.value.idNumber ?? "")) ?? ""),
+      ...parsed.facts.map((fact) => asIsraeliId(String(fact.value.idNumber ?? "")) ?? ""),
     ].filter((id) => isValidIsraeliId(id))));
     if (clientIdNumber && isValidIsraeliId(clientIdNumber) && embeddedIds.some((id) => id !== clientIdNumber)) {
       return err(409, "Imported file belongs to a different Israeli ID");

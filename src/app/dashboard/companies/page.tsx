@@ -22,7 +22,7 @@ export default function CompaniesPage() {
   const [clientId, setClientId] = useState('');
   const selectedClientId = clientId || clientsApi.data?.clients[0]?.id || '';
   const targetId = isAgent ? selectedClientId : user?.id ?? '';
-  const clientsReady = !isAgent || !clientsApi.loading;
+  const clientsReady = !isAgent || clientsApi.data != null || !clientsApi.loading;
   const companiesUrl = !clientsReady
     ? null
     : targetId

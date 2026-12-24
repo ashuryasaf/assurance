@@ -1,6 +1,6 @@
 import Papa from "papaparse";
 import { matchInstitution } from "@/lib/institutions/catalog";
-import { isValidIsraeliId, normaliseIsraeliId } from "@/lib/identity/israeli-id";
+import { asIsraeliId } from "@/lib/identity/israeli-id";
 import { roundMoney, safeNumber } from "@/lib/integrity/hash";
 import type { AssessmentFactInput, FactSource } from "./types";
 import type { GamalNetData, HarBituachData, MaslakaData } from "@/lib/types";
@@ -9,6 +9,12 @@ const FIELD_MAP: Record<string, string> = {
   "תעודת זהות": "idNumber",
   "ת.ז": "idNumber",
   id_number: "idNumber",
+  idNumber: "idNumber",
+  tz: "idNumber",
+  teudatZehut: "idNumber",
+  teudatzehut: "idNumber",
+  customerId: "idNumber",
+  customerid: "idNumber",
   "מספר פוליסה": "policyNumber",
   "מספר חשבון": "accountNumber",
   "מספר פוליסה/חשבון": "policyNumber",
@@ -27,6 +33,9 @@ const FIELD_MAP: Record<string, string> = {
   "שם מוצר": "productName",
   "שם קרן": "productName",
   fundName: "productName",
+  accountName: "accountName",
+  account_name: "accountName",
+  "שם חשבון": "accountName",
   סטטוס: "status",
   status: "status",
   פרמיה: "premium",
@@ -58,7 +67,7 @@ function mapHeader(header: string): string {
   return FIELD_MAP[trimmed] ?? FIELD_MAP[trimmed.toLowerCase()] ?? trimmed;
 }
 
-const ID_KEYS = new Set(["idNumber", "id_number", "customerId", "tz", "teudatZehut", "תעודת זהות", "ת.ז"]);
+const ID_KEYS = new Set(["idnumber", "id_number", "customerid", "tz", "teudatzehut", "תעודת זהות", "ת.ז"]);
 
 export function collectEmbeddedIsraeliIds(raw: unknown): string[] {
   const found = new Set<string>();
@@ -69,8 +78,12 @@ export function collectEmbeddedIsraeliIds(raw: unknown): string[] {
         try {
           visit(JSON.parse(trimmed));
         } catch {
-          // CSV and plain text are checked through parsed facts instead.
+          // Fall through to tabular parsing when the text is not JSON.
         }
+      }
+      if (!trimmed.startsWith("{") && !trimmed.startsWith("[")) {
+        const parsed = Papa.parse<Record<string, unknown>>(trimmed, { header: true, skipEmptyLines: true });
+        visit(parsed.data ?? []);
       }
       return;
     }
@@ -81,9 +94,9 @@ export function collectEmbeddedIsraeliIds(raw: unknown): string[] {
     const obj = asRecord(value);
     if (!obj) return;
     for (const [key, child] of Object.entries(obj)) {
-      if (ID_KEYS.has(key.trim())) {
-        const id = normaliseIsraeliId(String(child ?? ""));
-        if (id && isValidIsraeliId(id)) found.add(id);
+      if (ID_KEYS.has(key.trim().toLowerCase()) || ID_KEYS.has(key.trim())) {
+        const id = asIsraeliId(String(child ?? ""));
+        if (id) found.add(id);
       } else if (child && typeof child === "object") {
         visit(child);
       }
@@ -105,10 +118,11 @@ function factFromRow(
   sourceRef?: string,
   rowIndex = 0,
 ): AssessmentFactInput | null {
-  const provider = String(row.provider ?? row.company ?? row.fundName ?? "").trim();
+  const provider = String(row.provider ?? row.company ?? row.fundName ?? row.accountName ?? "").trim();
   const policyNumber = String(row.policyNumber ?? row.accountNumber ?? "").trim();
   const productType = String(row.productType ?? row.type ?? "").trim();
-  if (!provider && !policyNumber && !productType && row.balance == null && row.premium == null) {
+  const productName = String(row.productName ?? row.fundName ?? row.accountName ?? "").trim();
+  if (!provider && !policyNumber && !productType && !productName && row.balance == null && row.premium == null) {
     return null;
   }
   const matched = matchInstitution(provider);
@@ -122,11 +136,14 @@ function factFromRow(
   return {
     source,
     factType,
-    label: policyNumber || `${productType || "row"}:${provider || "unknown"}:${row.balance ?? row.premium ?? rowIndex}:${rowIndex}`,
+    label: policyNumber || productName || `${productType || "row"}:${provider || "unknown"}:${row.balance ?? row.premium ?? rowIndex}:${rowIndex}`,
     sourceRef: sourceRef ? `${sourceRef}:${rowIndex}` : String(rowIndex),
     value: {
       ...row,
-      idNumber: normaliseIsraeliId(String(row.idNumber ?? "")) ?? row.idNumber,
+      fundName: String(row.fundName ?? row.productName ?? row.accountName ?? ""),
+      accountName: String(row.accountName ?? row.productName ?? row.fundName ?? ""),
+      productName: productName,
+      idNumber: asIsraeliId(String(row.idNumber ?? row.customerId ?? row.tz ?? row.teudatZehut ?? "")) ?? undefined,
       provider: matched?.nameHe ?? provider,
       institutionCode: matched?.code ?? null,
       premium: row.premium != null ? roundMoney(safeNumber(row.premium)) : undefined,
@@ -350,7 +367,7 @@ export function snapshotFromFacts(
     const pensionFunds = facts
       .filter((f) => f.factType === "pension_account" || f.source === "maslaka" || f.source === "mislaka_api")
       .map((f) => ({
-        fundName: String(f.value.fundName ?? f.value.productName ?? f.label),
+        fundName: String(f.value.fundName ?? f.value.productName ?? f.value.accountName ?? f.label),
         provider: firstText(f.value.provider, f.value.company),
         accountNumber: firstText(f.value.accountNumber, f.value.policyNumber, f.label),
         balance: roundMoney(safeNumber(f.value.balance)),
@@ -385,7 +402,7 @@ export function snapshotFromFacts(
   }
   if (source === "gamal_net") {
     const accounts = facts.map((f) => ({
-      accountName: String(f.value.accountName ?? f.value.productName ?? f.label),
+      accountName: String(f.value.accountName ?? f.value.productName ?? f.value.fundName ?? f.label),
       provider: firstText(f.value.provider, f.value.company),
       type: gemelType(firstText(f.value.type, f.value.productType)),
       balance: roundMoney(safeNumber(f.value.balance)),

@@ -46,6 +46,7 @@ export function useApi<T>(url: string | null) {
 
   const refresh = useCallback(async () => {
     if (!url) {
+      requestId.current += 1;
       setData(null);
       setError(null);
       setLoading(false);
@@ -70,6 +71,7 @@ export function useApi<T>(url: string | null) {
   useEffect(() => {
     setData(null);
     if (!url) {
+      requestId.current += 1;
       setLoading(false);
       return;
     }

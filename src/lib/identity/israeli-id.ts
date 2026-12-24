@@ -11,6 +11,14 @@ export function normaliseIsraeliId(value: string | null | undefined): string | u
   return digits.padStart(9, "0");
 }
 
+/** Accept only 8- or 9-digit values so short internal customer IDs are not padded into an Israeli ID. */
+export function asIsraeliId(value: string | null | undefined): string | undefined {
+  const digits = digitsOnly(value);
+  if (digits.length !== 8 && digits.length !== 9) return undefined;
+  const id = digits.padStart(9, "0");
+  return isValidIsraeliId(id) ? id : undefined;
+}
+
 export function isValidIsraeliId(value: string | null | undefined): boolean {
   const id = normaliseIsraeliId(value);
   if (!id || id.length !== 9) return false;

@@ -18,7 +18,8 @@ function accountKey(fact: AssessmentFactInput): string {
 
 function isHeld(fact: AssessmentFactInput): boolean {
   const status = String(fact.value.status ?? "").trim().toLowerCase();
-  return !status || status === "active" || status === "פעיל" || status === "in force" || status === "in_force";
+  if (!status) return true;
+  return !/cancel|expired|closed|inactive|terminated|מבוטל|בוטל|פג תוקף|לא פעיל|סגור/.test(status);
 }
 
 function uniqueByAccount(facts: AssessmentFactInput[], prefer: "policy" | "imported" = "policy"): AssessmentFactInput[] {
