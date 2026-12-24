@@ -20,6 +20,21 @@ function holdingProvider(fact: AssessmentFactInput): string {
   return firstText(fact.value.provider, fact.value.company).toLowerCase();
 }
 
+function holdingInstitution(fact: AssessmentFactInput): string {
+  const code = firstText(fact.value.institutionCode);
+  if (code) return code.toLowerCase();
+  const provider = holdingProvider(fact);
+  return (matchInstitution(provider)?.code ?? provider).toLowerCase();
+}
+
+function sameNumberedHolding(left: AssessmentFactInput, right: AssessmentFactInput): boolean {
+  if (accountNumberOf(left) !== accountNumberOf(right)) return false;
+  const leftInstitution = holdingInstitution(left);
+  const rightInstitution = holdingInstitution(right);
+  if (!leftInstitution || !rightInstitution) return true;
+  return leftInstitution === rightInstitution;
+}
+
 function holdingAmount(fact: AssessmentFactInput): string {
   const amount = fact.value.balance ?? fact.value.premium ?? fact.value.coverageAmount;
   if (amount == null || amount === "") return "";
@@ -47,14 +62,12 @@ function uniqueByAccount(facts: AssessmentFactInput[], prefer: "policy" | "impor
     return Number(bPreferred) - Number(aPreferred);
   });
 
-  const numberedSeen = new Set<string>();
   const numbered: AssessmentFactInput[] = [];
   const unnumbered: AssessmentFactInput[] = [];
   for (const fact of ordered) {
     const number = accountNumberOf(fact);
     if (number) {
-      if (numberedSeen.has(number)) continue;
-      numberedSeen.add(number);
+      if (numbered.some((other) => sameNumberedHolding(other, fact))) continue;
       numbered.push(fact);
       continue;
     }
@@ -69,14 +82,15 @@ function uniqueByAccount(facts: AssessmentFactInput[], prefer: "policy" | "impor
   }
 
   const keptUnnumbered: AssessmentFactInput[] = [];
-  const paired = new Set<AssessmentFactInput>();
+  const pairedSources = new Map<AssessmentFactInput, Set<string>>();
   for (const fact of unnumbered) {
     if (!holdingName(fact)) {
       keptUnnumbered.push(fact);
       continue;
     }
     const counterpart = keptUnnumbered.find((other) => {
-      if (paired.has(other) || other.source === fact.source) return false;
+      if (other.source === fact.source) return false;
+      if (pairedSources.get(other)?.has(fact.source)) return false;
       if (exactIdentity(other) === exactIdentity(fact)) return true;
       if (looseIdentity(other) !== looseIdentity(fact)) return false;
       const thisCount = looseCounts.get(`${fact.source}|${looseIdentity(fact)}`) ?? 0;
@@ -84,7 +98,9 @@ function uniqueByAccount(facts: AssessmentFactInput[], prefer: "policy" | "impor
       return thisCount === 1 && otherCount === 1;
     });
     if (counterpart) {
-      paired.add(counterpart);
+      const sources = pairedSources.get(counterpart) ?? new Set<string>();
+      sources.add(fact.source);
+      pairedSources.set(counterpart, sources);
       continue;
     }
     keptUnnumbered.push(fact);
