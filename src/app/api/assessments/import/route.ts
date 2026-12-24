@@ -51,7 +51,7 @@ export async function POST(req: Request) {
       return err(422, "No facts could be read from the uploaded file");
     }
     if (parsed.facts.length > MAX_ROWS) {
-      return err(413, `Too many rows (got ${parsed.facts.length}, max ${MAX_ROWS}). Split the file into smaller batches.`);
+      return err(413, `Too many rows (got ${parsed.facts.length}, max ${MAX_ROWS}). Import a file with at most ${MAX_ROWS} rows.`);
     }
     const client = await prisma.user.findUnique({ where: { id: clientId }, select: { idNumber: true } });
     if (!client) throw new HttpError(404, "Client not found");
