@@ -167,13 +167,15 @@ async function purgeDemoData() {
 
     const deletable: string[] = [];
     for (const id of demoUserIds) {
-      const [policies, documents, payments, reports] = await Promise.all([
+      const [policies, documents, payments, reports, agencies, assessments] = await Promise.all([
         tx.policy.count({ where: { agentId: id } }),
         tx.document.count({ where: { uploadedById: id } }),
         tx.payment.count({ where: { recordedById: id } }),
         tx.report.count({ where: { generatedById: id } }),
+        tx.agency.count({ where: { ownerId: id } }),
+        tx.assessment.count({ where: { createdById: id } }),
       ]);
-      if (policies + documents + payments + reports === 0) deletable.push(id);
+      if (policies + documents + payments + reports + agencies + assessments === 0) deletable.push(id);
     }
     if (deletable.length) {
       await tx.user.deleteMany({ where: { id: { in: deletable } } });

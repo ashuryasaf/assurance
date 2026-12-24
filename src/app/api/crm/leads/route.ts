@@ -41,7 +41,7 @@ export async function GET(req: Request) {
     const leads = await prisma.lead.findMany({
       where: { AND: filters },
       orderBy: { updatedAt: "desc" },
-      take: 500,
+      ...(search ? {} : { take: 500 }),
       include: {
         _count: { select: { policies: true, communications: true, appointments: true } },
         appointments: {
@@ -52,12 +52,13 @@ export async function GET(req: Request) {
       },
     });
 
-    const filtered = search
+    const filtered = (search
       ? leads.filter((l) => {
           const blob = `${l.idNumber} ${l.firstName ?? ""} ${l.lastName ?? ""} ${l.email ?? ""} ${l.phone ?? ""}`.toLowerCase();
           return blob.includes(search.toLowerCase());
         })
-      : leads;
+      : leads
+    ).slice(0, 500);
 
     return ok({
       leads: filtered.map((l) => ({

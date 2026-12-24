@@ -2,7 +2,7 @@ import { prisma } from "@/lib/db";
 import { requireUser, HttpError } from "@/lib/dal";
 import { canAccessClient } from "@/lib/scope";
 import { handleError, ok, err } from "@/lib/api";
-import { parseRegulatoryPayload } from "@/lib/assessment/parse-regulatory";
+import { collectEmbeddedIsraeliIds, parseRegulatoryPayload } from "@/lib/assessment/parse-regulatory";
 import { replaceImportedFacts, runAssessment } from "@/lib/assessment/persist";
 import { sha256Hex } from "@/lib/integrity/hash";
 import { isValidIsraeliId, normaliseIsraeliId } from "@/lib/identity/israeli-id";
@@ -38,12 +38,11 @@ export async function POST(req: Request) {
     const client = await prisma.user.findUnique({ where: { id: clientId }, select: { idNumber: true } });
     if (!client) throw new HttpError(404, "Client not found");
     const clientIdNumber = normaliseIsraeliId(client.idNumber);
-    const embeddedIds = Array.from(new Set(
-      parsed.facts
-        .map((fact) => normaliseIsraeliId(String(fact.value.idNumber ?? "")))
-        .filter((id): id is string => Boolean(id && isValidIsraeliId(id))),
-    ));
-    if (clientIdNumber && embeddedIds.some((id) => id !== clientIdNumber)) {
+    const embeddedIds = Array.from(new Set([
+      ...collectEmbeddedIsraeliIds(rawText),
+      ...parsed.facts.map((fact) => normaliseIsraeliId(String(fact.value.idNumber ?? "")) ?? ""),
+    ].filter((id) => isValidIsraeliId(id))));
+    if (clientIdNumber && isValidIsraeliId(clientIdNumber) && embeddedIds.some((id) => id !== clientIdNumber)) {
       return err(409, "Imported file belongs to a different Israeli ID");
     }
 

@@ -15,7 +15,7 @@ export async function GET(_req: Request, ctx: { params: Promise<{ id: string }> 
         where: { id: report.generatedById },
         select: { agencyId: true },
       });
-      const sameAgency = Boolean(me.agencyId && generator?.agencyId && me.agencyId === generator.agencyId);
+      const sameAgency = me.role !== "client" && Boolean(me.agencyId && generator?.agencyId && me.agencyId === generator.agencyId);
       const ids = await clientScopeIdsFor(me);
       const inClientScope = Boolean(ids?.includes(report.generatedById));
       if (!sameAgency && !inClientScope) throw new HttpError(403, "Forbidden");

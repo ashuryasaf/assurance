@@ -1,6 +1,6 @@
 import Papa from "papaparse";
 import { matchInstitution } from "@/lib/institutions/catalog";
-import { normaliseIsraeliId } from "@/lib/identity/israeli-id";
+import { isValidIsraeliId, normaliseIsraeliId } from "@/lib/identity/israeli-id";
 import { roundMoney, safeNumber } from "@/lib/integrity/hash";
 import type { AssessmentFactInput, FactSource } from "./types";
 import type { GamalNetData, HarBituachData, MaslakaData } from "@/lib/types";
@@ -56,6 +56,41 @@ const FIELD_MAP: Record<string, string> = {
 function mapHeader(header: string): string {
   const trimmed = header.trim();
   return FIELD_MAP[trimmed] ?? FIELD_MAP[trimmed.toLowerCase()] ?? trimmed;
+}
+
+const ID_KEYS = new Set(["idNumber", "id_number", "customerId", "tz", "teudatZehut", "תעודת זהות", "ת.ז"]);
+
+export function collectEmbeddedIsraeliIds(raw: unknown): string[] {
+  const found = new Set<string>();
+  const visit = (value: unknown) => {
+    if (typeof value === "string") {
+      const trimmed = value.trim();
+      if (trimmed.startsWith("{") || trimmed.startsWith("[")) {
+        try {
+          visit(JSON.parse(trimmed));
+        } catch {
+          // CSV and plain text are checked through parsed facts instead.
+        }
+      }
+      return;
+    }
+    if (Array.isArray(value)) {
+      for (const item of value) visit(item);
+      return;
+    }
+    const obj = asRecord(value);
+    if (!obj) return;
+    for (const [key, child] of Object.entries(obj)) {
+      if (ID_KEYS.has(key.trim())) {
+        const id = normaliseIsraeliId(String(child ?? ""));
+        if (id && isValidIsraeliId(id)) found.add(id);
+      } else if (child && typeof child === "object") {
+        visit(child);
+      }
+    }
+  };
+  visit(raw);
+  return Array.from(found);
 }
 
 function asRecord(value: unknown): Record<string, unknown> | null {
@@ -172,8 +207,14 @@ export function parseRegulatoryPayload(
       const snapshot = normalizeGamalNet(raw as GamalNetData);
       return { facts: factsFromGamalNet(snapshot, sourceRef), snapshot };
     }
-    if (Array.isArray(obj.rows) || Array.isArray(obj.records) || Array.isArray(obj.policies)) {
-      const rows = (obj.rows ?? obj.records ?? obj.policies) as unknown[];
+    if (
+      Array.isArray(obj.rows) ||
+      Array.isArray(obj.records) ||
+      Array.isArray(obj.policies) ||
+      Array.isArray(obj.pensionFunds) ||
+      Array.isArray(obj.accounts)
+    ) {
+      const rows = (obj.rows ?? obj.records ?? obj.policies ?? obj.pensionFunds ?? obj.accounts) as unknown[];
       const facts = rows
         .map((row) => asRecord(row))
         .filter((row): row is Record<string, unknown> => !!row)

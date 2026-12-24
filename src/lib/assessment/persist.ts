@@ -21,6 +21,7 @@ export async function collectClientFacts(clientId: string): Promise<AssessmentFa
   const storedSources = new Set(stored.map((row) => row.source));
 
   for (const p of policies) {
+    if (p.status !== "active") continue;
     const factType =
       p.type === "pension" ? "pension_account" : p.type === "gemel" || p.type === "kranot" ? "gemel_account" : "insurance_policy";
     facts.push({
@@ -36,7 +37,6 @@ export async function collectClientFacts(clientId: string): Promise<AssessmentFa
         status: p.status,
         premium: p.premium,
         coverageAmount: p.coverageAmount,
-        balance: factType === "insurance_policy" ? undefined : p.coverageAmount,
         startDate: p.startDate.toISOString().slice(0, 10),
         endDate: p.endDate.toISOString().slice(0, 10),
       },

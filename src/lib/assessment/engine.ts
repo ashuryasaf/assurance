@@ -9,12 +9,25 @@ import type {
 const COVERAGE_LINES = ["life", "health", "car", "home"] as const;
 
 function accountKey(fact: AssessmentFactInput): string {
-  return String(fact.value.policyNumber ?? fact.value.accountNumber ?? fact.label);
+  for (const candidate of [fact.value.policyNumber, fact.value.accountNumber, fact.label, fact.sourceRef]) {
+    const key = String(candidate ?? "").trim();
+    if (key) return key;
+  }
+  return `${fact.source}:${fact.factType}:${fact.label}`;
 }
 
-function uniqueByAccount(facts: AssessmentFactInput[]): AssessmentFactInput[] {
+function isHeld(fact: AssessmentFactInput): boolean {
+  const status = String(fact.value.status ?? "").trim().toLowerCase();
+  return !status || status === "active" || status === "פעיל" || status === "in force" || status === "in_force";
+}
+
+function uniqueByAccount(facts: AssessmentFactInput[], prefer: "policy" | "imported" = "policy"): AssessmentFactInput[] {
   const seen = new Set<string>();
-  const ordered = [...facts].sort((a, b) => Number(b.source === "policy") - Number(a.source === "policy"));
+  const ordered = [...facts].sort((a, b) => {
+    const aPreferred = prefer === "policy" ? a.source === "policy" : a.source !== "policy";
+    const bPreferred = prefer === "policy" ? b.source === "policy" : b.source !== "policy";
+    return Number(bPreferred) - Number(aPreferred);
+  });
   const out: AssessmentFactInput[] = [];
   for (const fact of ordered) {
     const key = accountKey(fact);
@@ -37,9 +50,9 @@ function policyTypeOf(fact: AssessmentFactInput): string {
 }
 
 export function buildCustomer360(clientId: string, facts: AssessmentFactInput[]): Customer360 {
-  const policies = uniqueByAccount(facts.filter((f) => f.factType === "insurance_policy")).map((f) => f.value);
-  const pension = uniqueByAccount(facts.filter((f) => f.factType === "pension_account")).map((f) => f.value);
-  const gemel = uniqueByAccount(facts.filter((f) => f.factType === "gemel_account")).map((f) => f.value);
+  const policies = uniqueByAccount(facts.filter((f) => f.factType === "insurance_policy" && isHeld(f))).map((f) => f.value);
+  const pension = uniqueByAccount(facts.filter((f) => f.factType === "pension_account" && isHeld(f)), "imported").map((f) => f.value);
+  const gemel = uniqueByAccount(facts.filter((f) => f.factType === "gemel_account" && isHeld(f)), "imported").map((f) => f.value);
   const investments = facts.filter((f) => f.factType === "investment").map((f) => f.value);
 
   const monthlyPremium = roundMoney(
@@ -95,7 +108,7 @@ export function assessCustomer(profile: Customer360, facts: AssessmentFactInput[
 
   const covered = new Set(
     facts
-      .filter((f) => f.factType === "insurance_policy")
+      .filter((f) => f.factType === "insurance_policy" && isHeld(f))
       .map(policyTypeOf),
   );
   for (const line of COVERAGE_LINES) {
@@ -113,7 +126,8 @@ export function assessCustomer(profile: Customer360, facts: AssessmentFactInput[
   }
 
   const pensionFacts = uniqueByAccount(
-    facts.filter((f) => f.factType === "pension_account" || policyTypeOf(f) === "pension"),
+    facts.filter((f) => (f.factType === "pension_account" || policyTypeOf(f) === "pension") && isHeld(f)),
+    "imported",
   );
   if (pensionFacts.length === 0) {
     score += 15;
@@ -143,7 +157,7 @@ export function assessCustomer(profile: Customer360, facts: AssessmentFactInput[
   }
 
   const byType = new Map<string, AssessmentFactInput[]>();
-  for (const fact of uniqueByAccount(facts.filter((f) => f.factType === "insurance_policy"))) {
+  for (const fact of uniqueByAccount(facts.filter((f) => f.factType === "insurance_policy" && isHeld(f)))) {
     const key = policyTypeOf(fact);
     const list = byType.get(key) ?? [];
     list.push(fact);
