@@ -208,19 +208,26 @@ export async function POST(req: Request) {
 
           // Optional 1:N data attached to the same id.
           if (row.policy) {
-            await tx.leadPolicy.create({
-              data: {
-                leadId,
-                policyNumber: row.policy.policyNumber,
-                type: row.policy.type,
-                provider: row.policy.provider,
-                status: row.policy.status,
-                premium: row.policy.premium ?? null,
-                startDate: row.policy.startDate ? new Date(row.policy.startDate) : null,
-                endDate: row.policy.endDate ? new Date(row.policy.endDate) : null,
-                raw: JSON.stringify(row.raw),
-              },
-            });
+            const policyNumber = row.policy.policyNumber ?? null;
+            const existingPolicy = policyNumber
+              ? await tx.leadPolicy.findFirst({ where: { leadId, policyNumber } })
+              : null;
+            const policyData = {
+              leadId,
+              policyNumber,
+              type: row.policy.type,
+              provider: row.policy.provider,
+              status: row.policy.status,
+              premium: row.policy.premium ?? null,
+              startDate: row.policy.startDate ? new Date(row.policy.startDate) : null,
+              endDate: row.policy.endDate ? new Date(row.policy.endDate) : null,
+              raw: JSON.stringify(row.raw),
+            };
+            if (existingPolicy) {
+              await tx.leadPolicy.update({ where: { id: existingPolicy.id }, data: policyData });
+            } else {
+              await tx.leadPolicy.create({ data: policyData });
+            }
           }
           if (row.communication) {
             await tx.leadCommunication.create({

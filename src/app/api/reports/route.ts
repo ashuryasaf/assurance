@@ -59,7 +59,7 @@ export async function POST(req: Request) {
       data: {
         title: data.title,
         type: data.type,
-        format: data.format,
+        format: data.format === "pdf" ? "html" : data.format,
         status: "ready",
         filters: data.filters ? JSON.stringify(data.filters) : null,
         data: JSON.stringify(payload),

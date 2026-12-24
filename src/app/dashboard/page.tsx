@@ -51,9 +51,9 @@ export default function DashboardPage() {
 
   const feeds = summary?.regulatoryByType;
   const services = [
-    { label: t('harBituach'), icon: '🏔️', status: feeds?.har_bituach ? t('connected') : t('disconnected'), color: feeds?.har_bituach ? '#22c55e' : '#6b7a9a', href: '/dashboard/regulatory' },
-    { label: t('maslakaHapensionit'), icon: '🏦', status: feeds?.maslaka ? t('connected') : t('disconnected'), color: feeds?.maslaka ? '#22c55e' : '#6b7a9a', href: '/dashboard/regulatory' },
-    { label: t('gamalNet'), icon: '💼', status: feeds?.gamal_net ? t('connected') : t('disconnected'), color: feeds?.gamal_net ? '#22c55e' : '#6b7a9a', href: '/dashboard/regulatory' },
+    { label: t('harBituach'), icon: '🏔️', status: feeds?.har_bituach ? t('imported') : t('disconnected'), color: feeds?.har_bituach ? '#22c55e' : '#6b7a9a', href: '/dashboard/regulatory' },
+    { label: t('maslakaHapensionit'), icon: '🏦', status: feeds?.maslaka ? t('imported') : t('disconnected'), color: feeds?.maslaka ? '#22c55e' : '#6b7a9a', href: '/dashboard/regulatory' },
+    { label: t('gamalNet'), icon: '💼', status: feeds?.gamal_net ? t('imported') : t('disconnected'), color: feeds?.gamal_net ? '#22c55e' : '#6b7a9a', href: '/dashboard/regulatory' },
     { label: t('companies'), icon: '🏢', status: t('companies'), color: '#2c5594', href: '/dashboard/companies' },
   ];
 

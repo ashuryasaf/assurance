@@ -21,7 +21,7 @@ export async function GET(req: Request) {
     });
     return ok({
       reports: reports.map((r) => serializeRegulatory(r)),
-      mislakaConfigured: false,
+      mislakaConfigured: isMislakaConfigured(),
       mislakaTokenPresent: isMislakaConfigured(),
     });
   } catch (error) {

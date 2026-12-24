@@ -5,7 +5,7 @@ import { handleError, ok, err } from "@/lib/api";
 import { collectEmbeddedIsraeliIds, parseRegulatoryPayload } from "@/lib/assessment/parse-regulatory";
 import { replaceImportedFacts, runAssessment } from "@/lib/assessment/persist";
 import { sha256Hex } from "@/lib/integrity/hash";
-import { asIsraeliId, isValidIsraeliId, normaliseIsraeliId } from "@/lib/identity/israeli-id";
+import { asIsraeliId, isValidIsraeliId } from "@/lib/identity/israeli-id";
 import type { FactSource } from "@/lib/assessment/types";
 
 const SOURCES = new Set(["maslaka", "har_bituach", "gamal_net"]);
@@ -55,12 +55,18 @@ export async function POST(req: Request) {
     }
     const client = await prisma.user.findUnique({ where: { id: clientId }, select: { idNumber: true } });
     if (!client) throw new HttpError(404, "Client not found");
-    const clientIdNumber = normaliseIsraeliId(client.idNumber);
+    const clientIdNumber = asIsraeliId(client.idNumber);
+    if (!clientIdNumber) {
+      return err(409, "Client is missing a valid Israeli ID");
+    }
     const embeddedIds = Array.from(new Set([
       ...collectEmbeddedIsraeliIds(rawText),
       ...parsed.facts.map((fact) => asIsraeliId(String(fact.value.idNumber ?? "")) ?? ""),
     ].filter((id) => isValidIsraeliId(id))));
-    if (clientIdNumber && isValidIsraeliId(clientIdNumber) && embeddedIds.some((id) => id !== clientIdNumber)) {
+    if (embeddedIds.length === 0) {
+      return err(409, "Imported file is missing the client's Israeli ID");
+    }
+    if (embeddedIds.some((id) => id !== clientIdNumber)) {
       return err(409, "Imported file belongs to a different Israeli ID");
     }
 
@@ -80,6 +86,8 @@ export async function POST(req: Request) {
         update: {
           status: "fetched",
           data: JSON.stringify(parsed.snapshot),
+          aiInsights: "[]",
+          analyzedAt: null,
           fetchedAt: new Date(),
         },
       });
@@ -95,7 +103,7 @@ export async function POST(req: Request) {
       if (existing) {
         await prisma.companyConnection.update({
           where: { id: existing.id },
-          data: { status: "connected", lastSyncAt: new Date(), lastError: null },
+          data: { status: "imported", lastSyncAt: new Date(), lastError: null },
         });
       } else {
         await prisma.companyConnection.create({
@@ -103,7 +111,7 @@ export async function POST(req: Request) {
             clientId,
             source,
             institutionId: institution.id,
-            status: "connected",
+            status: "imported",
             lastSyncAt: new Date(),
           },
         });

@@ -1,8 +1,8 @@
 import "server-only";
 import { prisma } from "@/lib/db";
-import { sha256Hex } from "@/lib/integrity/hash";
+import { canonicalJson, sha256Hex } from "@/lib/integrity/hash";
 import { factsFromGamalNet, factsFromHarBituach, factsFromMaslaka } from "./parse-regulatory";
-import { assessCustomer, assessmentIntegrity, buildCustomer360 } from "./engine";
+import { assessCustomer, assessmentIntegrity, buildCustomer360, storedAssessmentPayload } from "./engine";
 import type { AssessmentFactInput } from "./types";
 import { safeJSON } from "@/lib/json";
 import type { GamalNetData, HarBituachData, MaslakaData } from "@/lib/types";
@@ -128,7 +128,7 @@ export async function replaceImportedFacts(
         label: fact.label,
         value: JSON.stringify(fact.value),
         sourceRef: fact.sourceRef ?? null,
-        sha256: fact.sha256 ?? sha256Hex(JSON.stringify(fact.value)),
+        sha256: fact.sha256 ?? sha256Hex(canonicalJson(fact.value)),
       })),
     });
   });
@@ -139,31 +139,46 @@ export async function runAssessment(clientId: string, createdById: string) {
   const facts = await collectClientFacts(clientId);
   const profile = buildCustomer360(clientId, facts);
   const result = assessCustomer(profile, facts);
-  const payload = { profile, findings: result.findings, score: result.score, level: result.level };
-  const integritySha256 = assessmentIntegrity(payload);
 
-  const assessment = await prisma.assessment.create({
-    data: {
-      clientId,
-      createdById,
-      kind: "customer_360",
-      status: "ready",
-      score: result.score,
-      level: result.level,
-      summary: JSON.stringify(profile),
-      integritySha256,
-      findings: {
-        create: result.findings.map((f) => ({
-          severity: f.severity,
-          category: f.category,
-          title: f.title,
-          detail: f.detail,
-          evidence: JSON.stringify(f.evidence),
-          recommendation: f.recommendation ?? null,
-        })),
+  const assessment = await prisma.$transaction(async (tx) => {
+    const created = await tx.assessment.create({
+      data: {
+        clientId,
+        createdById,
+        kind: "customer_360",
+        status: "ready",
+        score: result.score,
+        level: result.level,
+        summary: JSON.stringify(profile),
+        integritySha256: "pending",
+        findings: {
+          create: result.findings.map((f) => ({
+            severity: f.severity,
+            category: f.category,
+            title: f.title,
+            detail: f.detail,
+            evidence: JSON.stringify(f.evidence),
+            recommendation: f.recommendation ?? null,
+          })),
+        },
       },
-    },
-    include: { findings: true },
+      include: { findings: true },
+    });
+
+    const integritySha256 = assessmentIntegrity(storedAssessmentPayload({
+      summary: safeJSON(created.summary, profile),
+      score: created.score,
+      level: created.level,
+      findings: created.findings.map((finding) => ({
+        ...finding,
+        evidence: safeJSON(finding.evidence, {}),
+      })),
+    }));
+    return tx.assessment.update({
+      where: { id: created.id },
+      data: { integritySha256 },
+      include: { findings: true },
+    });
   });
 
   await prisma.activityLog.create({

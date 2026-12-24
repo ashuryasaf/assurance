@@ -25,17 +25,20 @@ export async function POST(req: Request) {
     const me = await requireUser();
     const form = await req.formData();
     const file = form.get("file");
-    const duration = Number(form.get("duration") ?? 0);
+    const durationRaw = Number(form.get("duration") ?? 0);
+    const duration = Number.isFinite(durationRaw) && durationRaw > 0 ? Math.round(durationRaw) : 0;
     const type = (form.get("type") as string) || "audio";
     const relatedTo = (form.get("relatedTo") as string) || null;
     let storagePath: string | null = null;
-    if (file instanceof File && file.size > 0) {
-      const buf = Buffer.from(await file.arrayBuffer());
-      const { relPath } = await writeUpload(file.name || "recording", buf);
-      storagePath = relPath;
-    } else if (!duration) {
-      return err(400, "Provide either a file or non-zero duration");
+    if (!(file instanceof File) || file.size === 0) {
+      return err(400, "A recording file is required");
     }
+    if (file.size > 25 * 1024 * 1024) {
+      return err(413, "File too large (max 25 MB)");
+    }
+    const buf = Buffer.from(await file.arrayBuffer());
+    const { relPath } = await writeUpload(file.name || "recording", buf);
+    storagePath = relPath;
     const created = await prisma.recording.create({
       data: {
         type,

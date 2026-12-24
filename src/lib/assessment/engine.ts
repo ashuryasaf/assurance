@@ -290,7 +290,7 @@ export function buildCustomer360(clientId: string, facts: AssessmentFactInput[])
 
   return {
     clientId,
-    factCount: facts.length,
+    factCount: policies.length + pension.length + gemel.length + investments.length,
     policies,
     pension,
     gemel,
@@ -408,8 +408,12 @@ export function assessCustomer(profile: Customer360, facts: AssessmentFactInput[
     });
   }
 
-  const internalPolicies = facts.filter((f) => f.source === "policy");
-  const harPolicies = facts.filter((f) => f.source === "har_bituach");
+  const internalPolicies = uniqueByAccount(
+    facts.filter((f) => f.source === "policy" && f.factType === "insurance_policy" && isHeld(f)),
+  );
+  const harPolicies = uniqueByAccount(
+    facts.filter((f) => f.source === "har_bituach" && f.factType === "insurance_policy" && isHeld(f)),
+  );
   if (internalPolicies.length > 0 && harPolicies.length > 0) {
     const harNumbers = new Set(harPolicies.map((f) => String(f.value.policyNumber ?? f.label)));
     const missingOnHar = internalPolicies.filter((f) => !harNumbers.has(String(f.value.policyNumber ?? f.label)));
@@ -438,6 +442,51 @@ export function assessCustomer(profile: Customer360, facts: AssessmentFactInput[
     });
   }
   return { score, level, findings };
+}
+
+export function storedFindingPayload(finding: {
+  severity: string;
+  category: string;
+  title: string;
+  detail: string;
+  evidence: unknown;
+  recommendation?: string | null;
+}): AssessmentFindingInput {
+  const payload: AssessmentFindingInput = {
+    severity: finding.severity as AssessmentFindingInput["severity"],
+    category: finding.category,
+    title: finding.title,
+    detail: finding.detail,
+    evidence: finding.evidence && typeof finding.evidence === "object" && !Array.isArray(finding.evidence)
+      ? finding.evidence as Record<string, unknown>
+      : {},
+  };
+  if (finding.recommendation) payload.recommendation = finding.recommendation;
+  return payload;
+}
+
+export function storedAssessmentPayload(assessment: {
+  summary: unknown;
+  score: number;
+  level: string;
+  findings: Array<{
+    id: string;
+    severity: string;
+    category: string;
+    title: string;
+    detail: string;
+    evidence: unknown;
+    recommendation?: string | null;
+  }>;
+}) {
+  return {
+    profile: assessment.summary,
+    findings: [...assessment.findings]
+      .sort((a, b) => a.id.localeCompare(b.id))
+      .map((finding) => storedFindingPayload(finding)),
+    score: assessment.score,
+    level: assessment.level,
+  };
 }
 
 export function assessmentIntegrity(payload: unknown): string {

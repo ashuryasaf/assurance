@@ -27,13 +27,13 @@ export async function GET(req: Request) {
       { source: "gamal_net", code: "GEMELNET", report: reportByType.gamal_net },
     ].map((s) => ({
       source: s.source,
-      configured: false,
-      status: s.report ? "connected" : "disconnected",
+      configured: s.source === "maslaka" ? isMislakaConfigured() : false,
+      status: s.report ? "imported" : "disconnected",
       lastSyncAt: s.report?.fetchedAt?.toISOString() ?? null,
     }));
 
     return ok({
-      mislakaConfigured: false,
+      mislakaConfigured: isMislakaConfigured(),
       mislakaTokenPresent: isMislakaConfigured(),
       sources,
       connections: connections.map((c) => ({

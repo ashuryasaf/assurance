@@ -1,7 +1,8 @@
 'use client';
 
+import { useAuth } from '@/contexts/AuthContext';
 import { useLanguage } from '@/contexts/LanguageContext';
-import { useApi } from '@/lib/client-api';
+import { apiFetch, useApi } from '@/lib/client-api';
 import { useState } from 'react';
 
 type Product = {
@@ -14,10 +15,19 @@ type Product = {
   features: string[];
 };
 
+type ClientOption = { id: string; firstName: string; lastName: string; idNumber: string };
+
 export default function MarketplacePage() {
   const { t } = useLanguage();
+  const { canAccess } = useAuth();
+  const isAgent = canAccess('agent');
+  const clientsApi = useApi<{ clients: ClientOption[] }>(isAgent ? '/api/clients' : null);
+  const [clientId, setClientId] = useState('');
+  const selectedClientId = clientId || clientsApi.data?.clients[0]?.id || '';
   const [search, setSearch] = useState('');
   const [category, setCategory] = useState('all');
+  const [quoteMsg, setQuoteMsg] = useState('');
+  const [quoteError, setQuoteError] = useState('');
   const { data, loading, error } = useApi<{ products: Product[]; institutions?: { id: string; nameHe: string; kind: string }[] }>('/api/marketplace');
   const products = data?.products ?? [];
   const institutions = data?.institutions ?? [];
@@ -29,13 +39,43 @@ export default function MarketplacePage() {
     return matchSearch && matchCat;
   });
 
+  const requestQuote = async (payload: { productId?: string; institutionId?: string }) => {
+    setQuoteMsg('');
+    setQuoteError('');
+    try {
+      await apiFetch('/api/marketplace/quote', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          ...payload,
+          ...(isAgent ? { clientId: selectedClientId } : {}),
+        }),
+      });
+      setQuoteMsg(t('requestQuote'));
+    } catch (err) {
+      setQuoteError(err instanceof Error ? err.message : 'Quote request failed');
+    }
+  };
+
   return (
     <div className="animate-fadeIn" style={{ maxWidth: '1400px', margin: '0 auto' }}>
       <h1 style={{ fontSize: '28px', fontWeight: '800', color: '#1e3a6e', marginBottom: '24px' }}>
         🛒 {t('marketplace')}
       </h1>
 
-      {error && <div style={{ color: '#c62828', marginBottom: '16px' }}>⚠️ {error}</div>}
+      {(error || quoteError) && <div style={{ color: '#c62828', marginBottom: '16px' }}>⚠️ {error || quoteError}</div>}
+      {quoteMsg && <div style={{ color: '#2e7d32', marginBottom: '16px' }}>{quoteMsg}</div>}
+
+      {isAgent && (
+        <label style={{ display: 'block', marginBottom: 16, fontWeight: 700, color: '#1e3a6e' }}>
+          {t('selectClient')}
+          <select value={selectedClientId} onChange={(e) => setClientId(e.target.value)} style={{ display: 'block', marginTop: 6, padding: 8, minWidth: 240 }}>
+            {(clientsApi.data?.clients ?? []).map((client) => (
+              <option key={client.id} value={client.id}>{client.firstName} {client.lastName} · {client.idNumber}</option>
+            ))}
+          </select>
+        </label>
+      )}
 
       <div style={{ display: 'flex', gap: '12px', marginBottom: '24px', flexWrap: 'wrap' }}>
         <input value={search} onChange={e => setSearch(e.target.value)} placeholder={t('search')}
@@ -63,7 +103,13 @@ export default function MarketplacePage() {
           {institutions.map((inst) => (
             <div key={inst.id} className="card" style={{ padding: 16 }}>
               <div style={{ fontWeight: 700, color: '#1e3a6e' }}>{inst.nameHe}</div>
-              <div style={{ fontSize: 12, color: '#6b7a9a' }}>{inst.kind}</div>
+              <div style={{ fontSize: 12, color: '#6b7a9a', marginBottom: 10 }}>{inst.kind}</div>
+              <button onClick={() => requestQuote({ institutionId: inst.id })} disabled={isAgent && !selectedClientId} style={{
+                width: '100%', padding: '8px', borderRadius: '10px', border: 'none', cursor: 'pointer',
+                background: 'linear-gradient(135deg, #1e3a6e, #2451a0)', color: 'white', fontWeight: '700', fontSize: '13px',
+              }}>
+                {t('requestQuote')}
+              </button>
             </div>
           ))}
         </div>
@@ -93,11 +139,11 @@ export default function MarketplacePage() {
                 </div>
               ))}
             </div>
-            <button style={{
+            <button onClick={() => requestQuote({ productId: product.id })} disabled={isAgent && !selectedClientId} style={{
               width: '100%', padding: '10px', borderRadius: '10px', border: 'none', cursor: 'pointer',
               background: 'linear-gradient(135deg, #1e3a6e, #2451a0)', color: 'white', fontWeight: '700', fontSize: '14px',
             }}>
-              קבל הצעת מחיר
+              {t('requestQuote')}
             </button>
           </div>
         ))}
