@@ -50,7 +50,11 @@ export async function syncPolicyInvoices(clientId?: string): Promise<number> {
   }
 
   await prisma.premiumInvoice.updateMany({
-    where: { status: "due", dueDate: { lt: now } },
+    where: {
+      status: "due",
+      dueDate: { lt: now },
+      ...(clientId ? { clientId } : {}),
+    },
     data: { status: "overdue" },
   });
   return created;

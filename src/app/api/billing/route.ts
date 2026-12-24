@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { prisma } from "@/lib/db";
-import { requireUser, HttpError } from "@/lib/dal";
+import { requireUser, requireRole, HttpError } from "@/lib/dal";
 import { canAccessClient, clientScopeIdsFor } from "@/lib/scope";
 import { handleError, ok, parseJSON } from "@/lib/api";
 import { syncPolicyInvoices } from "@/lib/billing/invoices";
@@ -74,7 +74,7 @@ const paySchema = z.object({
 
 export async function POST(req: Request) {
   try {
-    const me = await requireUser();
+    const me = await requireRole("agent");
     const body = await parseJSON(req, paySchema);
     const invoice = await prisma.premiumInvoice.findUnique({
       where: { id: body.invoiceId },

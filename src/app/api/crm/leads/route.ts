@@ -26,30 +26,32 @@ export async function GET(req: Request) {
     const search = url.searchParams.get("q")?.trim() ?? "";
     const status = url.searchParams.get("status");
     const customerType = url.searchParams.get("customerType");
-    const where: Record<string, unknown> = { ...leadScopeFilter(me) };
+    const filters: Record<string, unknown>[] = [leadScopeFilter(me)];
     // The next follow-up must be a genuinely upcoming appointment; an overdue
     // slot that is still "scheduled" should never be reported as the next one.
     const upcomingCutoff = new Date();
     if (status) {
       if (!isLeadStatus(status)) return err(400, "Invalid lead status");
-      where.status = status;
+      filters.push({ status });
     }
     if (customerType) {
       if (!isCustomerType(customerType)) return err(400, "Invalid customer type");
-      where.customerType = customerType;
+      filters.push({ customerType });
     }
     if (search) {
-      where.OR = [
-        { idNumber: { contains: search } },
-        { firstName: { contains: search } },
-        { lastName: { contains: search } },
-        { email: { contains: search } },
-        { phone: { contains: search } },
-      ];
+      filters.push({
+        OR: [
+          { idNumber: { contains: search } },
+          { firstName: { contains: search } },
+          { lastName: { contains: search } },
+          { email: { contains: search } },
+          { phone: { contains: search } },
+        ],
+      });
     }
 
     const leads = await prisma.lead.findMany({
-      where,
+      where: { AND: filters },
       orderBy: { updatedAt: "desc" },
       take: 500,
       include: {

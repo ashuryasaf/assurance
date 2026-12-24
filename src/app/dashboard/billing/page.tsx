@@ -1,5 +1,6 @@
 'use client';
 
+import { useAuth } from '@/contexts/AuthContext';
 import { useLanguage } from '@/contexts/LanguageContext';
 import { apiFetch, useApi } from '@/lib/client-api';
 import { useState } from 'react';
@@ -20,6 +21,8 @@ type BillingResp = {
 
 export default function BillingPage() {
   const { t } = useLanguage();
+  const { canAccess } = useAuth();
+  const canRecordPayment = canAccess('agent');
   const { data, refresh, error, loading } = useApi<BillingResp>('/api/billing');
   const [busyId, setBusyId] = useState<string | null>(null);
 
@@ -68,7 +71,7 @@ export default function BillingPage() {
           </div>
           <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
             <strong>₪{inv.amount.toLocaleString()}</strong>
-            {inv.status !== 'paid' && (
+            {canRecordPayment && inv.status !== 'paid' && (
               <button onClick={() => pay(inv)} disabled={busyId === inv.id} style={{
                 padding: '8px 14px', borderRadius: 8, border: 'none', cursor: 'pointer',
                 background: 'var(--gradient-gold)', fontWeight: 700,
