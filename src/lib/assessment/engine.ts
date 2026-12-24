@@ -8,6 +8,14 @@ import type {
 
 const COVERAGE_LINES = ["life", "health", "car", "home"] as const;
 
+const BRAND_FAMILY: Record<string, string> = {
+  migdal_pension: "migdal",
+  harel_pension: "harel",
+  clal_pension: "clal",
+  phoenix_pension: "phoenix",
+  menora_pension: "menora",
+};
+
 function accountNumberOf(fact: AssessmentFactInput): string {
   return firstText(fact.value.policyNumber, fact.value.accountNumber);
 }
@@ -22,16 +30,16 @@ function holdingProvider(fact: AssessmentFactInput): string {
 
 function holdingInstitution(fact: AssessmentFactInput): string {
   const code = firstText(fact.value.institutionCode);
-  if (code) return code.toLowerCase();
-  const provider = holdingProvider(fact);
-  return (matchInstitution(provider)?.code ?? provider).toLowerCase();
+  const resolved = code || matchInstitution(holdingProvider(fact))?.code || holdingProvider(fact);
+  const normalized = resolved.toLowerCase();
+  return BRAND_FAMILY[normalized] ?? normalized;
 }
 
 function sameNumberedHolding(left: AssessmentFactInput, right: AssessmentFactInput): boolean {
   if (accountNumberOf(left) !== accountNumberOf(right)) return false;
   const leftInstitution = holdingInstitution(left);
   const rightInstitution = holdingInstitution(right);
-  if (!leftInstitution || !rightInstitution) return true;
+  if (!leftInstitution || !rightInstitution) return false;
   return leftInstitution === rightInstitution;
 }
 
@@ -63,15 +71,34 @@ function uniqueByAccount(facts: AssessmentFactInput[], prefer: "policy" | "impor
   });
 
   const numbered: AssessmentFactInput[] = [];
+  const unlabeled: AssessmentFactInput[] = [];
   const unnumbered: AssessmentFactInput[] = [];
   for (const fact of ordered) {
     const number = accountNumberOf(fact);
     if (number) {
+      if (!holdingInstitution(fact)) {
+        unlabeled.push(fact);
+        continue;
+      }
       if (numbered.some((other) => sameNumberedHolding(other, fact))) continue;
       numbered.push(fact);
       continue;
     }
     unnumbered.push(fact);
+  }
+
+  for (const fact of unlabeled) {
+    const matches = numbered.filter((other) => accountNumberOf(other) === accountNumberOf(fact));
+    if (matches.length === 1) continue;
+    if (matches.length > 1) {
+      const amount = holdingAmount(fact);
+      const amountMatches = amount ? matches.filter((other) => holdingAmount(other) === amount) : [];
+      if (amountMatches.length === 1) continue;
+    }
+    if (numbered.some((other) => accountNumberOf(other) === accountNumberOf(fact) && !holdingInstitution(other))) {
+      continue;
+    }
+    numbered.push(fact);
   }
 
   const looseCounts = new Map<string, number>();
