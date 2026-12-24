@@ -13,6 +13,10 @@ export default function RecordingsPage() {
   const [saving, setSaving] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const timerRef = useRef<NodeJS.Timeout | null>(null);
+  const recorderRef = useRef<MediaRecorder | null>(null);
+  const chunksRef = useRef<Blob[]>([]);
+  const streamRef = useRef<MediaStream | null>(null);
+  const startedAtRef = useRef<number>(0);
   const { data, refresh } = useApi<{ recordings: Recording[] }>('/api/recordings');
   const recordings = data?.recordings ?? [];
 
@@ -31,14 +35,53 @@ export default function RecordingsPage() {
     return `${m.toString().padStart(2, '0')}:${s.toString().padStart(2, '0')}`;
   };
 
+  const startRecording = async () => {
+    setErrorMsg(null);
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({
+        audio: true,
+        video: recordingType === 'video',
+      });
+      streamRef.current = stream;
+      chunksRef.current = [];
+      const recorder = new MediaRecorder(stream);
+      recorder.ondataavailable = (event) => {
+        if (event.data.size > 0) chunksRef.current.push(event.data);
+      };
+      recorderRef.current = recorder;
+      startedAtRef.current = Date.now();
+      recorder.start();
+      setRecordingTime(0);
+      setIsRecording(true);
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : 'Microphone access is required');
+    }
+  };
+
   const stopAndSave = async () => {
+    const recorder = recorderRef.current;
+    if (!recorder) return;
     setSaving(true);
     setErrorMsg(null);
     try {
+      const blob = await new Promise<Blob>((resolve, reject) => {
+        recorder.onstop = () => {
+          const type = recorder.mimeType || (recordingType === 'video' ? 'video/webm' : 'audio/webm');
+          resolve(new Blob(chunksRef.current, { type }));
+        };
+        recorder.onerror = () => reject(new Error('Recording failed'));
+        recorder.stop();
+      });
+      streamRef.current?.getTracks().forEach((track) => track.stop());
+      streamRef.current = null;
+      recorderRef.current = null;
+      if (blob.size === 0) throw new Error('Recording file is empty');
+      const duration = Math.max(1, Math.round((Date.now() - startedAtRef.current) / 1000));
       const form = new FormData();
       form.append('type', recordingType);
-      form.append('duration', String(recordingTime));
+      form.append('duration', String(duration));
       form.append('relatedTo', `הקלטה ${recordingType === 'audio' ? 'שמע' : 'וידאו'} - ${new Date().toLocaleString('he-IL')}`);
+      form.append('file', blob, `recording-${Date.now()}.webm`);
       await apiFetch('/api/recordings', { method: 'POST', body: form });
       setIsRecording(false);
       setRecordingTime(0);
@@ -61,7 +104,7 @@ export default function RecordingsPage() {
       <div className="card" style={{ padding: '32px', marginBottom: '24px', textAlign: 'center' }}>
         <div style={{ display: 'flex', gap: '12px', justifyContent: 'center', marginBottom: '20px' }}>
           {(['audio', 'video'] as const).map(type => (
-            <button key={type} onClick={() => setRecordingType(type)} style={{
+            <button key={type} onClick={() => setRecordingType(type)} disabled={isRecording} style={{
               padding: '8px 20px', borderRadius: '20px', border: 'none', cursor: 'pointer',
               background: recordingType === type ? '#1e3a6e' : '#f0f6ff',
               color: recordingType === type ? 'white' : '#1e3a6e',
@@ -79,7 +122,7 @@ export default function RecordingsPage() {
         )}
 
         <button
-          onClick={() => (isRecording ? void stopAndSave() : setIsRecording(true))}
+          onClick={() => (isRecording ? void stopAndSave() : void startRecording())}
           disabled={saving}
           style={{
             width: '80px', height: '80px', borderRadius: '50%', border: 'none', cursor: 'pointer',

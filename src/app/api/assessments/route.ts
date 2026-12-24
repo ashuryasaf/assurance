@@ -4,6 +4,7 @@ import { requireUser, HttpError } from "@/lib/dal";
 import { canAccessClient, clientScopeIdsFor } from "@/lib/scope";
 import { handleError, ok, parseJSON } from "@/lib/api";
 import { runAssessment } from "@/lib/assessment/persist";
+import { assessmentIntegrity, storedAssessmentPayload } from "@/lib/assessment/engine";
 import { safeJSON } from "@/lib/json";
 
 export async function GET(req: Request) {
@@ -23,20 +24,12 @@ export async function GET(req: Request) {
       where,
       orderBy: { createdAt: "desc" },
       take: 50,
-      include: { findings: true },
+      include: { findings: { orderBy: { id: "asc" } } },
     });
     return ok({
-      assessments: assessments.map((a) => ({
-        id: a.id,
-        clientId: a.clientId,
-        kind: a.kind,
-        status: a.status,
-        score: a.score,
-        level: a.level,
-        integritySha256: a.integritySha256,
-        createdAt: a.createdAt.toISOString(),
-        summary: safeJSON(a.summary, {}),
-        findings: a.findings.map((f) => ({
+      assessments: assessments.map((a) => {
+        const summary = safeJSON(a.summary, {});
+        const findings = a.findings.map((f) => ({
           id: f.id,
           severity: f.severity,
           category: f.category,
@@ -44,8 +37,27 @@ export async function GET(req: Request) {
           detail: f.detail,
           evidence: safeJSON(f.evidence, {}),
           recommendation: f.recommendation,
-        })),
-      })),
+        }));
+        const integrityOk = assessmentIntegrity(storedAssessmentPayload({
+          summary,
+          score: a.score,
+          level: a.level,
+          findings,
+        })) === a.integritySha256;
+        return {
+          id: a.id,
+          clientId: a.clientId,
+          kind: a.kind,
+          status: a.status,
+          score: a.score,
+          level: a.level,
+          integritySha256: a.integritySha256,
+          integrityOk,
+          createdAt: a.createdAt.toISOString(),
+          summary,
+          findings,
+        };
+      }),
     });
   } catch (error) {
     return handleError(error);

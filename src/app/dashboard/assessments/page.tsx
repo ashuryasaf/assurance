@@ -19,6 +19,7 @@ type Assessment = {
   score: number;
   level: string;
   integritySha256: string;
+  integrityOk?: boolean;
   createdAt: string;
   summary: {
     factCount?: number;
@@ -44,6 +45,7 @@ export default function AssessmentsPage() {
   );
   const [busy, setBusy] = useState(false);
   const [importError, setImportError] = useState('');
+  const [followUpMsg, setFollowUpMsg] = useState('');
   const assessments = data?.assessments ?? [];
   const latest = assessments[0];
 
@@ -118,6 +120,12 @@ export default function AssessmentsPage() {
 
       {loading && <div style={{ color: 'var(--color-text-muted)' }}>{t('loading')}</div>}
 
+      {followUpMsg && (
+        <div style={{ padding: 12, borderRadius: 10, background: '#e8f5e9', color: '#2e7d32', marginBottom: 16 }}>
+          {followUpMsg}
+        </div>
+      )}
+
       {latest && (
         <div className="card" style={{ padding: 24, marginBottom: 20, background: 'var(--gradient-card)', color: 'white' }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', gap: 16, flexWrap: 'wrap' }}>
@@ -128,7 +136,7 @@ export default function AssessmentsPage() {
             </div>
             <div style={{ fontSize: 13, opacity: 0.9 }}>
               <div>{t('factsOnFile')}: {latest.summary.factCount ?? 0}</div>
-              <div>SHA-256: {latest.integritySha256.slice(0, 16)}…</div>
+              <div>SHA-256: {latest.integritySha256.slice(0, 16)}… {latest.integrityOk ? '✓' : '⚠'}</div>
               <div>{new Date(latest.createdAt).toLocaleString('he-IL')}</div>
             </div>
           </div>
@@ -140,6 +148,38 @@ export default function AssessmentsPage() {
           <div style={{ fontWeight: 700, color: 'var(--primary-800)' }}>{f.title}</div>
           <div style={{ color: 'var(--color-text-muted)', fontSize: 14, marginTop: 4 }}>{f.detail}</div>
           {f.recommendation && <div style={{ marginTop: 8, fontSize: 13 }}>{f.recommendation}</div>}
+          {isAgent && latest && f.category !== 'ok' && (
+            <button
+              disabled={busy}
+              onClick={async () => {
+                setBusy(true);
+                setFollowUpMsg('');
+                setImportError('');
+                try {
+                  await apiFetch('/api/assessments/follow-up', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                      clientId: targetId,
+                      assessmentId: latest.id,
+                      findingId: f.id,
+                      title: f.title,
+                      detail: f.detail,
+                      recommendation: f.recommendation,
+                    }),
+                  });
+                  setFollowUpMsg(t('followUpFinding'));
+                } catch (err) {
+                  setImportError(err instanceof Error ? err.message : 'Follow-up failed');
+                } finally {
+                  setBusy(false);
+                }
+              }}
+              style={{ ...goldBtn, marginTop: 10 }}
+            >
+              {t('followUpFinding')}
+            </button>
+          )}
         </div>
       ))}
 

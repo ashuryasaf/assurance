@@ -35,7 +35,7 @@ export default function ReportsPage() {
         body: JSON.stringify({
           title: `דוח אד-הוק • ${new Date().toLocaleDateString('he-IL')}`,
           type: 'bi_analytics',
-          format: 'pdf',
+          format: 'html',
         }),
       });
       await reportsApi.refresh();

@@ -54,8 +54,8 @@ export default function CompaniesPage() {
         {(data?.sources ?? []).map((s) => (
           <div key={s.source} className="card" style={{ padding: 16 }}>
             <div style={{ fontWeight: 700 }}>{s.source}</div>
-            <div style={{ color: s.status === 'connected' ? '#1a8c5a' : '#6b7a9a', fontSize: 13 }}>
-              {s.status === 'connected' ? t('connected') : t('disconnected')}
+            <div style={{ color: s.status === 'imported' ? '#1a8c5a' : '#6b7a9a', fontSize: 13 }}>
+              {s.status === 'imported' ? t('imported') : t('disconnected')}
             </div>
             {s.source === 'maslaka' && (
               <div style={{ fontSize: 12, marginTop: 6 }}>
