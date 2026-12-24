@@ -118,10 +118,10 @@ function factFromRow(
   sourceRef?: string,
   rowIndex = 0,
 ): AssessmentFactInput | null {
-  const provider = String(row.provider ?? row.company ?? row.fundName ?? row.accountName ?? "").trim();
-  const policyNumber = String(row.policyNumber ?? row.accountNumber ?? "").trim();
-  const productType = String(row.productType ?? row.type ?? "").trim();
-  const productName = String(row.productName ?? row.fundName ?? row.accountName ?? "").trim();
+  const provider = firstText(row.provider, row.company, row.fundName, row.accountName);
+  const policyNumber = firstText(row.policyNumber, row.accountNumber);
+  const productType = firstText(row.productType, row.type);
+  const productName = firstText(row.productName, row.fundName, row.accountName);
   if (!provider && !policyNumber && !productType && !productName && row.balance == null && row.premium == null) {
     return null;
   }
@@ -136,13 +136,13 @@ function factFromRow(
   return {
     source,
     factType,
-    label: policyNumber || productName || `${productType || "row"}:${provider || "unknown"}:${row.balance ?? row.premium ?? rowIndex}:${rowIndex}`,
+    label: policyNumber || `${productName || productType || "row"}:${rowIndex}`,
     sourceRef: sourceRef ? `${sourceRef}:${rowIndex}` : String(rowIndex),
     value: {
       ...row,
-      fundName: String(row.fundName ?? row.productName ?? row.accountName ?? ""),
-      accountName: String(row.accountName ?? row.productName ?? row.fundName ?? ""),
-      productName: productName,
+      fundName: firstText(row.fundName, row.productName, row.accountName),
+      accountName: firstText(row.accountName, row.productName, row.fundName),
+      productName,
       idNumber: asIsraeliId(String(row.idNumber ?? row.customerId ?? row.tz ?? row.teudatZehut ?? "")) ?? undefined,
       provider: matched?.nameHe ?? provider,
       institutionCode: matched?.code ?? null,
@@ -187,7 +187,7 @@ export function factsFromGamalNet(data: GamalNetData, sourceRef?: string): Asses
   return (data.accounts ?? []).map((account, index) => ({
     source: "gamal_net" as const,
     factType: "gemel_account" as const,
-    label: account.accountName || `account:${index}`,
+    label: `${firstText(account.accountName) || "account"}:${index}`,
     sourceRef: sourceRef ? `${sourceRef}:${index}` : String(index),
     value: {
       ...account,
@@ -256,7 +256,9 @@ export function parseRegulatoryPayload(
 function normaliseRow(row: Record<string, unknown>): Record<string, unknown> {
   const out: Record<string, unknown> = {};
   for (const [k, v] of Object.entries(row)) {
-    out[mapHeader(k)] = v;
+    const mapped = mapHeader(k);
+    if (firstText(out[mapped]) && !firstText(v)) continue;
+    out[mapped] = v;
   }
   return out;
 }
@@ -367,9 +369,9 @@ export function snapshotFromFacts(
     const pensionFunds = facts
       .filter((f) => f.factType === "pension_account" || f.source === "maslaka" || f.source === "mislaka_api")
       .map((f) => ({
-        fundName: String(f.value.fundName ?? f.value.productName ?? f.value.accountName ?? f.label),
+        fundName: firstText(f.value.fundName, f.value.productName, f.value.accountName, f.label),
         provider: firstText(f.value.provider, f.value.company),
-        accountNumber: firstText(f.value.accountNumber, f.value.policyNumber, f.label),
+        accountNumber: firstText(f.value.accountNumber, f.value.policyNumber),
         balance: roundMoney(safeNumber(f.value.balance)),
         monthlyContribution: roundMoney(safeNumber(f.value.monthlyContribution)),
         employerContribution: roundMoney(safeNumber(f.value.employerContribution)),
@@ -385,7 +387,7 @@ export function snapshotFromFacts(
   }
   if (source === "har_bituach") {
     const policies = facts.map((f) => ({
-      policyNumber: String(f.value.policyNumber ?? f.label),
+      policyNumber: firstText(f.value.policyNumber, f.value.accountNumber),
       company: firstText(f.value.company, f.value.provider),
       type: firstText(f.value.type, f.value.productType),
       status: String(f.value.status ?? ""),
@@ -402,7 +404,7 @@ export function snapshotFromFacts(
   }
   if (source === "gamal_net") {
     const accounts = facts.map((f) => ({
-      accountName: String(f.value.accountName ?? f.value.productName ?? f.value.fundName ?? f.label),
+      accountName: firstText(f.value.accountName, f.value.productName, f.value.fundName, f.label),
       provider: firstText(f.value.provider, f.value.company),
       type: gemelType(firstText(f.value.type, f.value.productType)),
       balance: roundMoney(safeNumber(f.value.balance)),
