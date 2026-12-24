@@ -48,16 +48,32 @@ function preferRank(fact: AssessmentFactInput, prefer: "policy" | "imported"): n
   return preferred ? 1 : 0;
 }
 
+function positiveAmount(value: unknown): boolean {
+  if (value == null || value === "") return false;
+  return safeNumber(value) > 0;
+}
+
 function holdingBalance(fact: AssessmentFactInput): string {
-  const amount = fact.value.balance;
+  if (!positiveAmount(fact.value.balance)) return "";
+  return String(roundMoney(safeNumber(fact.value.balance)));
+}
+
+function holdingAmount(fact: AssessmentFactInput): string {
+  if (positiveAmount(fact.value.balance)) {
+    return String(roundMoney(safeNumber(fact.value.balance)));
+  }
+  const amount = fact.value.premium ?? fact.value.coverageAmount;
   if (amount == null || amount === "") return "";
   return String(roundMoney(safeNumber(amount)));
 }
 
-function holdingAmount(fact: AssessmentFactInput): string {
-  const amount = fact.value.balance ?? fact.value.premium ?? fact.value.coverageAmount;
-  if (amount == null || amount === "") return "";
-  return String(roundMoney(safeNumber(amount)));
+function holdingFeeEvidence(fact: AssessmentFactInput): boolean {
+  return (
+    positiveAmount(fact.value.monthlyContribution) ||
+    positiveAmount(fact.value.employerContribution) ||
+    positiveAmount(fact.value.deposits) ||
+    positiveAmount(fact.value.managementFee)
+  );
 }
 
 function fillMissing(base: Record<string, unknown>, extra: Record<string, unknown>): Record<string, unknown> {
@@ -79,19 +95,33 @@ function mergeNumberedHoldings(
   if (preferRank(right, prefer) > preferRank(left, prefer)) {
     primary = right;
     secondary = left;
-  } else if (
-    preferRank(right, prefer) === preferRank(left, prefer) &&
-    !holdingInstitution(left) &&
-    holdingInstitution(right)
-  ) {
-    primary = right;
-    secondary = left;
+  } else if (preferRank(right, prefer) === preferRank(left, prefer)) {
+    const leftBalance = holdingBalance(left);
+    const rightBalance = holdingBalance(right);
+    if (!leftBalance && rightBalance) {
+      primary = right;
+      secondary = left;
+    } else if (
+      Boolean(leftBalance) === Boolean(rightBalance) &&
+      !holdingInstitution(left) &&
+      holdingInstitution(right)
+    ) {
+      primary = right;
+      secondary = left;
+    }
+  }
+
+  const value = fillMissing(primary.value, secondary.value);
+  for (const key of ["balance", "monthlyContribution", "employerContribution", "deposits", "managementFee"] as const) {
+    if (!positiveAmount(value[key]) && positiveAmount(secondary.value[key])) {
+      value[key] = secondary.value[key];
+    }
   }
 
   return {
     ...primary,
     label: firstText(primary.label, secondary.label) || primary.label,
-    value: fillMissing(primary.value, secondary.value),
+    value,
   };
 }
 
@@ -157,7 +187,14 @@ function uniqueByAccount(facts: AssessmentFactInput[], prefer: "policy" | "impor
         continue;
       }
       if (amount && amountMatches.length > 1) continue;
-      if (!amount && !holdingName(fact)) continue;
+      const unlabeledPeer = numbered.findIndex(
+        (other) => accountNumberOf(other) === accountNumberOf(fact) && !holdingInstitution(other),
+      );
+      if (unlabeledPeer >= 0) {
+        numbered[unlabeledPeer] = mergeNumberedHoldings(numbered[unlabeledPeer], fact, prefer);
+        continue;
+      }
+      if (!amount && !holdingName(fact) && !holdingFeeEvidence(fact)) continue;
     }
     const unlabeledMatch = numbered.findIndex(
       (other) => accountNumberOf(other) === accountNumberOf(fact) && !holdingInstitution(other),
