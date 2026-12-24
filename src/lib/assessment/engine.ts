@@ -96,18 +96,18 @@ function mergeNumberedHoldings(
     primary = right;
     secondary = left;
   } else if (preferRank(right, prefer) === preferRank(left, prefer)) {
-    const leftBalance = holdingBalance(left);
-    const rightBalance = holdingBalance(right);
-    if (!leftBalance && rightBalance) {
+    const leftLabeled = Boolean(holdingInstitution(left));
+    const rightLabeled = Boolean(holdingInstitution(right));
+    if (!leftLabeled && rightLabeled) {
       primary = right;
       secondary = left;
-    } else if (
-      Boolean(leftBalance) === Boolean(rightBalance) &&
-      !holdingInstitution(left) &&
-      holdingInstitution(right)
-    ) {
-      primary = right;
-      secondary = left;
+    } else if (leftLabeled === rightLabeled) {
+      const leftBalance = holdingBalance(left);
+      const rightBalance = holdingBalance(right);
+      if (!leftBalance && rightBalance) {
+        primary = right;
+        secondary = left;
+      }
     }
   }
 
