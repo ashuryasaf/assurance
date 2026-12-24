@@ -57,8 +57,8 @@ export default function ProfilePage() {
 
   const handlePasswordSave = async () => {
     setError(null);
-    if (pwForm.newPassword.length < 8) {
-      setError('סיסמה חדשה חייבת להכיל לפחות 8 תווים');
+    if (pwForm.newPassword.length < 12) {
+      setError(t('passwordPolicy'));
       return;
     }
     if (pwForm.newPassword !== pwForm.confirmPassword) {

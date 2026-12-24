@@ -1,4 +1,3 @@
-import bcrypt from "bcryptjs";
 import { z } from "zod";
 import { prisma } from "@/lib/db";
 import { createSession } from "@/lib/session";
@@ -6,10 +5,11 @@ import { handleError, ok, parseJSON, err } from "@/lib/api";
 import { toCurrentUser } from "@/lib/dal";
 import { isValidIsraeliId, normaliseIsraeliId } from "@/lib/identity/israeli-id";
 import { findUserByIsraeliId } from "@/lib/identity/lookup";
+import { hashPassword, passwordPolicyError } from "@/lib/auth/password";
 
 const schema = z.object({
   email: z.string().email(),
-  password: z.string().min(8, "Password must be at least 8 characters"),
+  password: z.string().min(1).max(128),
   firstName: z.string().min(1),
   lastName: z.string().min(1),
   phone: z.string().min(1),
@@ -19,6 +19,8 @@ const schema = z.object({
 export async function POST(req: Request) {
   try {
     const data = await parseJSON(req, schema);
+    const policyError = passwordPolicyError(data.password);
+    if (policyError) return err(400, policyError);
     const email = data.email.toLowerCase().trim();
     const idNumber = normaliseIsraeliId(data.idNumber);
     if (!idNumber || !isValidIsraeliId(idNumber)) {
@@ -34,7 +36,7 @@ export async function POST(req: Request) {
       return err(409, "ID number already registered");
     }
 
-    const passwordHash = await bcrypt.hash(data.password, 10);
+    const passwordHash = await hashPassword(data.password);
     const user = await prisma.user.create({
       data: {
         email,
@@ -50,7 +52,7 @@ export async function POST(req: Request) {
       },
     });
 
-    await createSession({ userId: user.id, role: user.role });
+    await createSession({ userId: user.id, role: user.role, sessionVersion: user.sessionVersion });
     return ok({ user: toCurrentUser(user) });
   } catch (error) {
     return handleError(error);

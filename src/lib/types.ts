@@ -15,6 +15,7 @@ export interface User {
   createdAt: string;
   lastLogin?: string;
   isActive: boolean;
+  mustChangePassword?: boolean;
   licenseNumber?: string;
   specializations?: string[];
 }

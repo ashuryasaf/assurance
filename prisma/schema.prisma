@@ -30,6 +30,10 @@ model User {
   licenseNumber   String?
   specializations String?
   isActive        Boolean   @default(true)
+  mustChangePassword Boolean @default(false)
+  failedLoginCount Int      @default(0)
+  lockedUntil     DateTime?
+  sessionVersion  Int       @default(0)
   createdAt       DateTime  @default(now())
   lastLogin       DateTime?
 

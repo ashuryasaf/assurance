@@ -20,6 +20,7 @@ export type CurrentUser = {
   licenseNumber?: string;
   specializations?: string[];
   isActive: boolean;
+  mustChangePassword: boolean;
   createdAt: string;
   lastLogin?: string;
 };
@@ -36,6 +37,7 @@ export const getCurrentUser = cache(async (): Promise<CurrentUser | null> => {
 
   const user = await prisma.user.findUnique({ where: { id: session.userId } });
   if (!user || !user.isActive) return null;
+  if ((session.sessionVersion ?? 0) !== user.sessionVersion) return null;
 
   return toCurrentUser(user);
 });
@@ -54,6 +56,7 @@ export function toCurrentUser(user: {
   licenseNumber: string | null;
   specializations: string | null;
   isActive: boolean;
+  mustChangePassword?: boolean;
   createdAt: Date;
   lastLogin: Date | null;
 }): CurrentUser {
@@ -73,6 +76,7 @@ export function toCurrentUser(user: {
       ? safeJSON<string[]>(user.specializations, [])
       : undefined,
     isActive: user.isActive,
+    mustChangePassword: Boolean(user.mustChangePassword),
     createdAt: user.createdAt.toISOString(),
     lastLogin: user.lastLogin?.toISOString(),
   };

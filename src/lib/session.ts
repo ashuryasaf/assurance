@@ -12,6 +12,7 @@ const MAX_AGE_SECONDS = 7 * 24 * 60 * 60;
 export type SessionPayload = {
   userId: string;
   role: string;
+  sessionVersion: number;
 };
 
 export type SessionSecretSource = "env" | "persisted" | "ephemeral";
@@ -118,7 +119,8 @@ export async function decryptSession(
     if (typeof payload.userId !== "string" || typeof payload.role !== "string") {
       return null;
     }
-    return { userId: payload.userId, role: payload.role };
+    const sessionVersion = typeof payload.sessionVersion === "number" ? payload.sessionVersion : 0;
+    return { userId: payload.userId, role: payload.role, sessionVersion };
   } catch {
     return null;
   }
