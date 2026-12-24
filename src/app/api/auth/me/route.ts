@@ -1,7 +1,8 @@
 import { z } from "zod";
 import { prisma } from "@/lib/db";
 import { getCurrentUser, requireUser, toCurrentUser } from "@/lib/dal";
-import { handleError, ok, parseJSON } from "@/lib/api";
+import { handleError, ok, parseJSON, err } from "@/lib/api";
+import { isValidIsraeliId, normaliseIsraeliId } from "@/lib/identity/israeli-id";
 
 export async function GET() {
   try {
@@ -23,9 +24,17 @@ export async function PATCH(req: Request) {
   try {
     const me = await requireUser();
     const patch = await parseJSON(req, updateSchema);
+    let idNumber = patch.idNumber;
+    if (idNumber) {
+      const normalised = normaliseIsraeliId(idNumber);
+      if (!normalised || !isValidIsraeliId(normalised)) return err(400, "Invalid Israeli ID number");
+      const taken = await prisma.user.findUnique({ where: { idNumber: normalised } });
+      if (taken && taken.id !== me.id) return err(409, "ID number already registered");
+      idNumber = normalised;
+    }
     const updated = await prisma.user.update({
       where: { id: me.id },
-      data: patch,
+      data: { ...patch, ...(idNumber ? { idNumber } : {}) },
     });
     return ok({ user: toCurrentUser(updated) });
   } catch (error) {

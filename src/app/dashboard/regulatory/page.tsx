@@ -42,6 +42,22 @@ export default function RegulatoryPage() {
     }
   };
 
+  const handleImport = async (file: File | null) => {
+    if (!file) return;
+    setLoading(true);
+    try {
+      const form = new FormData();
+      form.set('source', activeTab);
+      form.set('file', file);
+      await apiFetch('/api/assessments/import', { method: 'POST', body: form });
+      await refresh();
+    } catch (err) {
+      console.error(err);
+    } finally {
+      setLoading(false);
+    }
+  };
+
   const maslaka = activeTab === 'maslaka' ? (report?.data as MaslakaData | undefined) : undefined;
   const harBituach = activeTab === 'har_bituach' ? (report?.data as HarBituachData | undefined) : undefined;
   const gamalNet = activeTab === 'gamal_net' ? (report?.data as GamalNetData | undefined) : undefined;
@@ -96,6 +112,14 @@ export default function RegulatoryPage() {
         >
           {loading ? '⏳' : '🔄'} {loading ? t('analyzing') : t('fetchData')}
         </button>
+        <label style={{
+          padding: '12px 24px', borderRadius: '10px', cursor: 'pointer',
+          background: 'white', color: '#1e3a6e', fontWeight: 700, fontSize: 14,
+          border: '1px solid #dae8f8',
+        }}>
+          ייבוא קובץ
+          <input type="file" accept=".json,.csv,.txt" hidden onChange={(e) => handleImport(e.target.files?.[0] ?? null)} />
+        </label>
         {report?.fetchedAt && (
           <span style={{ color: '#6b7a9a', fontSize: '13px' }}>
             {t('lastUpdate')}: {report.fetchedAt}
@@ -103,7 +127,7 @@ export default function RegulatoryPage() {
         )}
         {!report && !loading && (
           <span style={{ color: '#856404', fontSize: '13px' }}>
-            עדיין לא נטענו נתונים. לחץ על כפתור הסנכרון.
+            עדיין לא יובאו נתונים. העלה ייצוא מסלקה / הר הביטוח / גמל נט.
           </span>
         )}
       </div>
@@ -114,7 +138,7 @@ export default function RegulatoryPage() {
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
               <div>
                 <div style={{ fontSize: '14px', opacity: 0.8 }}>{t('totalSavings')}</div>
-                <div style={{ fontSize: '32px', fontWeight: '800' }}>₪{(maslaka.totalSavings ?? 0).toLocaleString()}</div>
+                <div style={{ fontSize: '32px', fontWeight: '800' }}>₪{(Math.round((maslaka.totalSavings ?? 0) * 100) / 100).toLocaleString()}</div>
               </div>
               <span style={{ fontSize: '48px' }}>🏦</span>
             </div>
@@ -127,7 +151,7 @@ export default function RegulatoryPage() {
                   <h3 style={{ fontSize: '17px', fontWeight: '700', color: '#1e3a6e' }}>{fund.fundName}</h3>
                   <div style={{ color: '#6b7a9a', fontSize: '13px' }}>{fund.provider} • {fund.accountNumber}</div>
                 </div>
-                <div style={{ fontSize: '22px', fontWeight: '800', color: '#1e3a6e' }}>₪{fund.balance.toLocaleString()}</div>
+                <div style={{ fontSize: '22px', fontWeight: '800', color: '#1e3a6e' }}>₪{(Math.round(fund.balance * 100) / 100).toLocaleString()}</div>
               </div>
               <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: '12px' }}>
                 {[

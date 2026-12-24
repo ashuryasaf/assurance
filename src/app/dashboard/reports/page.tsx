@@ -115,12 +115,13 @@ export default function ReportsPage() {
                   }}>
                     {report.status === 'ready' ? '✅ מוכן' : '⏳ בהפקה'}
                   </span>
-                  <button style={{
+                  <a href={`/api/reports/${report.id}/download`} style={{
                     padding: '6px 16px', borderRadius: '8px', border: '1px solid #dae8f8',
                     background: '#f0f6ff', color: '#1e3a6e', fontSize: '12px', fontWeight: '600', cursor: 'pointer',
+                    textDecoration: 'none',
                   }}>
                     ⬇ {t('download')}
-                  </button>
+                  </a>
                 </div>
               </div>
             </div>

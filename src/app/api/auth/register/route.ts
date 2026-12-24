@@ -4,6 +4,7 @@ import { prisma } from "@/lib/db";
 import { createSession } from "@/lib/session";
 import { handleError, ok, parseJSON, err } from "@/lib/api";
 import { toCurrentUser } from "@/lib/dal";
+import { isValidIsraeliId, normaliseIsraeliId } from "@/lib/identity/israeli-id";
 
 const schema = z.object({
   email: z.string().email(),
@@ -18,10 +19,18 @@ export async function POST(req: Request) {
   try {
     const data = await parseJSON(req, schema);
     const email = data.email.toLowerCase().trim();
+    const idNumber = normaliseIsraeliId(data.idNumber);
+    if (!idNumber || !isValidIsraeliId(idNumber)) {
+      return err(400, "Invalid Israeli ID number");
+    }
 
     const existing = await prisma.user.findUnique({ where: { email } });
     if (existing) {
       return err(409, "Email already registered");
+    }
+    const existingId = await prisma.user.findUnique({ where: { idNumber } });
+    if (existingId) {
+      return err(409, "ID number already registered");
     }
 
     const passwordHash = await bcrypt.hash(data.password, 10);
@@ -32,7 +41,7 @@ export async function POST(req: Request) {
         firstName: data.firstName,
         lastName: data.lastName,
         phone: data.phone,
-        idNumber: data.idNumber,
+        idNumber,
         role: "client",
         permissions: JSON.stringify(["view_own"]),
         isActive: true,

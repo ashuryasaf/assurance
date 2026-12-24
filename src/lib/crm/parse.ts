@@ -220,7 +220,15 @@ export function normaliseIdNumber(id: string | undefined | null): string | undef
   const digits = String(id).replace(/[^\d]/g, "");
   if (digits.length === 0) return undefined;
   // Israeli ID is 9 digits; pad shorter values with leading zeros (common Excel quirk).
-  return digits.length <= 9 ? digits.padStart(9, "0") : digits;
+  const padded = digits.length <= 9 ? digits.padStart(9, "0") : digits;
+  if (padded.length !== 9) return undefined;
+  let total = 0;
+  for (let i = 0; i < 9; i++) {
+    let weighted = Number(padded[i]) * (i % 2 === 0 ? 1 : 2);
+    if (weighted > 9) weighted -= 9;
+    total += weighted;
+  }
+  return total % 10 === 0 ? padded : undefined;
 }
 
 // -------------- main parser --------------

@@ -38,6 +38,15 @@ export async function GET(req: Request) {
       if (!isCustomerType(customerType)) return err(400, "Invalid customer type");
       where.customerType = customerType;
     }
+    if (search) {
+      where.OR = [
+        { idNumber: { contains: search } },
+        { firstName: { contains: search } },
+        { lastName: { contains: search } },
+        { email: { contains: search } },
+        { phone: { contains: search } },
+      ];
+    }
 
     const leads = await prisma.lead.findMany({
       where,
@@ -53,15 +62,8 @@ export async function GET(req: Request) {
       },
     });
 
-    const filtered = search
-      ? leads.filter((l) => {
-          const blob = `${l.idNumber} ${l.firstName ?? ""} ${l.lastName ?? ""} ${l.email ?? ""} ${l.phone ?? ""}`.toLowerCase();
-          return blob.includes(search.toLowerCase());
-        })
-      : leads;
-
     return ok({
-      leads: filtered.map((l) => ({
+      leads: leads.map((l) => ({
         ...serializeLead(l),
         policyCount: l._count.policies,
         communicationCount: l._count.communications,

@@ -17,10 +17,10 @@ const HIGHLIGHTS = [
   { icon: '📊', title: 'ניתוח תיק קיים', body: 'בדיקת כפלי ביטוח, פערי כיסוי והמלצות לאופטימיזציה של הפוליסות הקיימות שלך.' },
 ];
 
-const TESTIMONIALS = [
-  { quote: 'חסכנו 3,000 ₪ בשנה על ביטוח בריאות פשוט על ידי מעבר — בלי לוותר על כיסוי.', author: 'רחלי ויואב, פתח תקווה' },
-  { quote: 'הסוכן טיפל לנו בתביעה תוך יומיים. שירות שלא מכירים בחברות הגדולות.', author: 'דוד, נתניה' },
-  { quote: 'סוף סוף מישהו שהסביר לנו מה באמת צריך ומה מיותר. חוסכים ומרגישים מוגנים.', author: 'מיכל ואורן, ירושלים' },
+const PROCESS = [
+  { title: 'השארת פרטים', body: 'הפנייה נשמרת בתיק הסוכנות עם מקור הקמפיין ופרטי יצירת הקשר.' },
+  { title: 'מיפוי כיסוי', body: 'הסוכן בודק פוליסות קיימות, פערי כיסוי וכפלי ביטוח מול הנתונים שנשמרו.' },
+  { title: 'הצעה מותאמת', body: 'מוצגת השוואה בין יצרנים מורשים לפי הצורך שעלה מהתיק, בלי נתוני דוגמה.' },
 ];
 
 export default function InsuranceLandingPage() {
@@ -94,7 +94,7 @@ export default function InsuranceLandingPage() {
   const heroBackground = useMemo(
     () => ({
       backgroundImage:
-        "radial-gradient(circle at 20% 20%, rgba(201,162,39,0.18) 0%, transparent 38%), radial-gradient(circle at 85% 0%, rgba(36,81,160,0.35) 0%, transparent 45%), linear-gradient(135deg, #0a1628 0%, #1e3a6e 55%, #0f2244 100%)",
+        "radial-gradient(circle at 20% 20%, rgba(227,191,111,0.16) 0%, transparent 38%), radial-gradient(circle at 85% 0%, rgba(59,108,179,0.28) 0%, transparent 45%), linear-gradient(180deg, #163056 0%, #1d3d6c 55%, #24497c 100%)",
     }),
     [],
   );
@@ -128,9 +128,9 @@ export default function InsuranceLandingPage() {
 
             <div style={{ display: 'flex', flexWrap: 'wrap', gap: '24px', marginBottom: '36px' }}>
               {[
-                ['🛡️', '+5,000 לקוחות', 'מבוטחים'],
-                ['📞', '24 שעות', 'זמן מענה'],
-                ['💰', 'עד 40%', 'חיסכון'],
+                ['🛡️', 'כיסוי', 'חיים · בריאות · רכב · דירה'],
+                ['🧠', 'הערכת תיק', 'פערי כיסוי וכפל ביטוח'],
+                ['🏛️', 'הר הביטוח', 'ייבוא נתונים שמורים'],
               ].map(([icon, big, small]) => (
                 <div key={small} style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
                   <span style={{ fontSize: '28px' }}>{icon}</span>
@@ -206,17 +206,17 @@ export default function InsuranceLandingPage() {
 
       <section style={{ maxWidth: '1180px', margin: '64px auto 0', padding: '0 24px' }}>
         <h2 style={{ fontSize: '28px', fontWeight: 800, color: '#1e3a6e', marginBottom: '24px', textAlign: 'center' }}>
-          לקוחות מדברים
+          איך התהליך עובד
         </h2>
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))', gap: '16px' }}>
-          {TESTIMONIALS.map((t, i) => (
+          {PROCESS.map((step, i) => (
             <div key={i} style={{
               background: 'white', borderRadius: '16px', padding: '24px',
               boxShadow: '0 8px 24px rgba(15,34,68,0.06)',
             }}>
-              <div style={{ fontSize: '32px', color: '#c9a227', marginBottom: '6px' }}>&ldquo;</div>
-              <div style={{ fontSize: '15px', color: '#1e3a6e', lineHeight: 1.6, marginBottom: '12px' }}>{t.quote}</div>
-              <div style={{ fontSize: '13px', color: '#52668c', fontWeight: 600 }}>— {t.author}</div>
+              <div style={{ fontSize: '13px', color: '#c9a227', fontWeight: 700, marginBottom: '6px' }}>שלב {i + 1}</div>
+              <div style={{ fontSize: '17px', color: '#1e3a6e', fontWeight: 700, marginBottom: '8px' }}>{step.title}</div>
+              <div style={{ fontSize: '14px', color: '#52668c', lineHeight: 1.6 }}>{step.body}</div>
             </div>
           ))}
         </div>

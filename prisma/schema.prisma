@@ -21,7 +21,7 @@ model User {
   firstName       String
   lastName        String
   phone           String
-  idNumber        String
+  idNumber        String    @unique
   role            String
   permissions     String
   avatar          String?
@@ -50,6 +50,15 @@ model User {
   regulatoryRpts   RegulatoryReport[]
   invitesIssued    InviteToken[]        @relation("InviteIssuer")
   leadAppointments LeadAppointment[]    @relation("LeadAppointmentCreator")
+  assignedLeads    Lead[]               @relation("LeadAgent")
+  activityLogs     ActivityLog[]
+  assessmentsCreated Assessment[]       @relation("AssessmentCreator")
+  assessments      Assessment[]         @relation("AssessmentClient")
+  assessmentFacts  AssessmentFact[]
+  recordedPayments Payment[]            @relation("PaymentRecorder")
+  companyLinks     CompanyConnection[]
+  invoices         PremiumInvoice[]
+  snapshots        PortfolioSnapshot[]
 
   @@index([role])
   @@index([agencyId])
@@ -87,6 +96,7 @@ model Agency {
   regulatoryStatus String   @default("active")
   createdAt        DateTime @default(now())
   agents           User[]   @relation("UserAgency")
+  leads            Lead[]
 }
 
 // -----------------------------------------------------------------------------
@@ -109,13 +119,17 @@ model Policy {
   agentId          String
   agent            User       @relation("AgentPolicies", fields: [agentId], references: [id])
   details          String
+  institutionId    String?
+  institution      Institution? @relation(fields: [institutionId], references: [id])
   createdAt        DateTime   @default(now())
   lastUpdated      DateTime   @updatedAt
   documents        Document[]
+  invoices         PremiumInvoice[]
 
   @@index([clientId])
   @@index([agentId])
   @@index([type])
+  @@index([institutionId])
 }
 
 model Document {
@@ -135,6 +149,7 @@ model Document {
   tags          String   @default("[]")
   aiAnalysis    String?
   signatureData String?
+  sha256        String?
   uploadDate    DateTime @default(now())
 
   @@index([clientId])
@@ -191,7 +206,7 @@ model BankConnection {
   user        User     @relation(fields: [userId], references: [id])
   bankName    String
   accountType String
-  status      String   @default("connected")
+  status      String   @default("disconnected")
   balance     Float?
   lastSync    DateTime @default(now())
   createdAt   DateTime @default(now())
@@ -266,6 +281,7 @@ model MarketplaceProduct {
 model ActivityLog {
   id        String   @id @default(cuid())
   userId    String?
+  user      User?    @relation(fields: [userId], references: [id], onDelete: SetNull)
   type      String
   message   String
   icon      String?
@@ -302,7 +318,9 @@ model Lead {
   lastCallOutcome String? // called | no_answer | interested | not_interested | follow_up | appointment_scheduled | wrong_number
   nextFollowUpAt  DateTime?
   agentId         String?
+  agent           User?     @relation("LeadAgent", fields: [agentId], references: [id], onDelete: SetNull)
   agencyId        String?
+  agency          Agency?   @relation(fields: [agencyId], references: [id], onDelete: SetNull)
   metadata        String    @default("{}") // JSON: free-form/extra columns from imports
   notes           String?
   isActive        Boolean   @default(true)
@@ -313,6 +331,7 @@ model Lead {
   communications LeadCommunication[]
   appointments   LeadAppointment[]
   importRows     LeadImportRow[]
+  convertedFrom  RealEstateLead[]
 
   @@index([agencyId])
   @@index([agentId])
@@ -428,7 +447,8 @@ model RealEstateLead {
   userAgent       String?
   status          String   @default("new") // new | contacted | scheduled | qualified | converted | lost
   assignedAgentId String?
-  convertedLeadId String? // FK into Lead.id once an agent enriches with idNumber
+  convertedLeadId String?
+  convertedLead   Lead?    @relation(fields: [convertedLeadId], references: [id], onDelete: SetNull)
   createdAt       DateTime @default(now())
   updatedAt       DateTime @updatedAt
 
@@ -437,4 +457,138 @@ model RealEstateLead {
   @@index([phone])
   @@index([email])
   @@index([campaignType])
+  @@index([convertedLeadId])
+}
+
+// -----------------------------------------------------------------------------
+// Institutional registry, assessment facts, billing — durable operating data.
+// -----------------------------------------------------------------------------
+
+model Institution {
+  id          String   @id @default(cuid())
+  code        String   @unique
+  nameHe      String
+  nameEn      String
+  kind        String
+  aliases     String   @default("[]")
+  mislakaCode String?
+  isActive    Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  policies    Policy[]
+  connections CompanyConnection[]
+
+  @@index([kind])
+}
+
+model CompanyConnection {
+  id             String       @id @default(cuid())
+  clientId       String
+  client         User         @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  institutionId  String?
+  institution    Institution? @relation(fields: [institutionId], references: [id], onDelete: SetNull)
+  source         String
+  status         String       @default("disconnected")
+  lastSyncAt     DateTime?
+  lastError      String?
+  metadata       String       @default("{}")
+  createdAt      DateTime     @default(now())
+  updatedAt      DateTime     @updatedAt
+
+  @@unique([clientId, source, institutionId])
+  @@index([clientId])
+}
+
+model AssessmentFact {
+  id         String   @id @default(cuid())
+  clientId   String
+  client     User     @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  source     String
+  factType   String
+  label      String
+  value      String
+  sourceRef  String?
+  sha256     String?
+  capturedAt DateTime @default(now())
+
+  @@index([clientId])
+  @@index([source])
+  @@index([factType])
+}
+
+model Assessment {
+  id               String              @id @default(cuid())
+  clientId         String
+  client           User                @relation("AssessmentClient", fields: [clientId], references: [id], onDelete: Cascade)
+  createdById      String
+  createdBy        User                @relation("AssessmentCreator", fields: [createdById], references: [id])
+  kind             String              @default("customer_360")
+  status           String              @default("ready")
+  score            Int                 @default(0)
+  level            String              @default("low")
+  summary          String              @default("{}")
+  integritySha256  String
+  createdAt        DateTime            @default(now())
+  findings         AssessmentFinding[]
+
+  @@index([clientId])
+  @@index([createdAt])
+}
+
+model AssessmentFinding {
+  id             String     @id @default(cuid())
+  assessmentId   String
+  assessment     Assessment @relation(fields: [assessmentId], references: [id], onDelete: Cascade)
+  severity       String
+  category       String
+  title          String
+  detail         String
+  evidence       String     @default("{}")
+  recommendation String?
+
+  @@index([assessmentId])
+}
+
+model PremiumInvoice {
+  id          String    @id @default(cuid())
+  policyId    String
+  policy      Policy    @relation(fields: [policyId], references: [id], onDelete: Cascade)
+  clientId    String
+  client      User      @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  periodStart DateTime
+  periodEnd   DateTime
+  amount      Float
+  status      String    @default("due")
+  dueDate     DateTime
+  paidAt      DateTime?
+  createdAt   DateTime  @default(now())
+  payments    Payment[]
+
+  @@unique([policyId, periodStart])
+  @@index([clientId])
+  @@index([status])
+}
+
+model Payment {
+  id           String         @id @default(cuid())
+  invoiceId    String
+  invoice      PremiumInvoice @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
+  amount       Float
+  method       String
+  reference    String?
+  paidAt       DateTime       @default(now())
+  recordedById String
+  recordedBy   User           @relation("PaymentRecorder", fields: [recordedById], references: [id])
+
+  @@index([invoiceId])
+}
+
+model PortfolioSnapshot {
+  id         String   @id @default(cuid())
+  clientId   String
+  client     User     @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  totalValue Float
+  source     String
+  capturedAt DateTime @default(now())
+
+  @@index([clientId, capturedAt])
 }

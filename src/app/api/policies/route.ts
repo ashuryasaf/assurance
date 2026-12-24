@@ -4,6 +4,8 @@ import { requireUser, requireRole, HttpError } from "@/lib/dal";
 import { clientScopeIdsFor, canAccessClient } from "@/lib/scope";
 import { handleError, ok, parseJSON } from "@/lib/api";
 import { serializePolicy } from "@/lib/serializers";
+import { matchInstitution } from "@/lib/institutions/catalog";
+import { roundMoney } from "@/lib/integrity/hash";
 
 export async function GET() {
   try {
@@ -53,20 +55,25 @@ export async function POST(req: Request) {
     if (!(await canAccessClient(me, data.clientId))) {
       throw new HttpError(403, "Cannot create policy for this client");
     }
+    const matched = matchInstitution(data.provider);
+    const institution = matched
+      ? await prisma.institution.findUnique({ where: { code: matched.code } })
+      : null;
     const policy = await prisma.policy.create({
       data: {
         policyNumber: data.policyNumber,
         type: data.type,
-        provider: data.provider,
+        provider: matched?.nameHe ?? data.provider,
         status: data.status,
-        premium: data.premium,
+        premium: roundMoney(data.premium),
         premiumFrequency: data.premiumFrequency,
         startDate: new Date(data.startDate),
         endDate: new Date(data.endDate),
-        coverageAmount: data.coverageAmount,
+        coverageAmount: roundMoney(data.coverageAmount),
         clientId: data.clientId,
         agentId: data.agentId ?? me.id,
         details: JSON.stringify(data.details ?? {}),
+        institutionId: institution?.id ?? null,
       },
     });
     return ok({ policy: serializePolicy(policy) }, { status: 201 });

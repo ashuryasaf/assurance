@@ -20,6 +20,9 @@ const navItems: NavItem[] = [
   { key: 'policies', href: '/dashboard/policies', icon: '📋' },
   { key: 'documents', href: '/dashboard/documents', icon: '📁' },
   { key: 'regulatory', href: '/dashboard/regulatory', icon: '🏛️' },
+  { key: 'assessments', href: '/dashboard/assessments', icon: '🧠' },
+  { key: 'companies', href: '/dashboard/companies', icon: '🏢' },
+  { key: 'billing', href: '/dashboard/billing', icon: '💳' },
   { key: 'investments', href: '/dashboard/investments', icon: '📈' },
   { key: 'marketplace', href: '/dashboard/marketplace', icon: '🛒' },
   { key: 'reports', href: '/dashboard/reports', icon: '📊' },
@@ -52,14 +55,14 @@ export default function DashboardSidebar() {
   const sidebarContent = (
     <div style={{
       display: 'flex', flexDirection: 'column', height: '100%',
-      background: 'linear-gradient(180deg, #0a1628 0%, #1a3060 100%)',
+      background: 'var(--gradient-sidebar)',
     }}>
       <div style={{ padding: '20px 16px', borderBottom: '1px solid rgba(255,255,255,0.1)' }}>
         <Link href="/dashboard" style={{ textDecoration: 'none', display: 'flex', alignItems: 'center', gap: '10px' }}>
           <span style={{ fontSize: '28px' }}>🛡️</span>
           <div>
             <div style={{ color: 'white', fontWeight: '800', fontSize: '18px' }}>Assurance</div>
-            <div style={{ color: '#c9a227', fontSize: '11px', fontWeight: '600' }}>סוכנות ביטוח דיגיטלית</div>
+            <div style={{ color: 'var(--phins-gold)', fontSize: '11px', fontWeight: '600' }}>Safe Assurance</div>
           </div>
         </Link>
       </div>

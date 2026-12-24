@@ -4,7 +4,7 @@ import { LanguageProvider } from '@/contexts/LanguageContext';
 import { AuthProvider } from '@/contexts/AuthContext';
 
 export const metadata: Metadata = {
-  title: 'Assurance - סוכנות ביטוח דיגיטלית מתקדמת',
+  title: 'Assurance — Safe Assurance',
   description: 'פורטל ביטוח דיגיטלי מתקדם - ניהול ביטוחים, פנסיה, השקעות, מסלקה פנסיונית, הר הביטוח, גמל נט',
   keywords: 'ביטוח, פנסיה, השקעות, הר הביטוח, מסלקה פנסיונית, גמל נט, סוכן ביטוח, assurance',
 };

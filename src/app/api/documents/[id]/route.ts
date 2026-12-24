@@ -39,6 +39,15 @@ export async function PATCH(req: Request, ctx: { params: Promise<{ id: string }>
       throw new HttpError(403, "Forbidden");
     }
     const patch = await parseJSON(req, patchSchema);
+    if (patch.policyId) {
+      const policy = await prisma.policy.findUnique({
+        where: { id: patch.policyId },
+        select: { clientId: true },
+      });
+      if (!policy || policy.clientId !== doc.clientId) {
+        return err(400, "Policy does not belong to the specified client");
+      }
+    }
     const updated = await prisma.document.update({
       where: { id },
       data: {

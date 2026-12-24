@@ -12,8 +12,11 @@ A comprehensive Israeli insurance agency client portal built with Next.js 16, Ty
 - **✍️ Digital eSign (vsign)** — capture canvas signatures and persist them server-side with audit metadata
 - **🛒 Insurance marketplace** — browse insurance products served from the database
 - **📊 Reports & analytics** — generate reports and view aggregated BI charts derived from real data
-- **🔗 Israeli regulatory data** — מסלקה, הר הביטוח, גמל נט snapshots stored per-client and refreshable
-- **🎨 Majestic deep blue design** inspired by classic Israeli insurance aesthetics
+- **🔗 Israeli regulatory data** — מסלקה, הר הביטוח, גמל נט imports stored as immutable facts
+- **🧠 Assessment Center** — Customer 360, coverage gaps, fee and risk findings from stored facts only
+- **🏢 Company registry** — licensed Israeli insurers, pension, investment houses and banks
+- **💳 Billing** — premium invoices and payments generated from active policies
+- **🎨 Unified PHINS design** with a lighter navy–gold gradient
 
 ## Tech Stack
 
@@ -30,15 +33,13 @@ A comprehensive Israeli insurance agency client portal built with Next.js 16, Ty
 npm install                # generates Prisma client via postinstall
 cp .env.example .env       # then edit SESSION_SECRET
 npx prisma migrate deploy  # creates ./data/app.db
-npm run db:seed            # seeds demo users, policies, documents, etc.
+npm run db:seed            # upserts the institution catalog and purges leftover demo accounts
 npm run dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000) and sign in.
+Open [http://localhost:3000](http://localhost:3000). Create the first admin with `scripts/admin.ts` or `BOOTSTRAP_ADMIN_EMAIL` / `BOOTSTRAP_ADMIN_PASSWORD`. Do **not** commit real credentials.
 
-### Demo credentials
-
-Demo accounts are seeded by `prisma/seed.ts`. See `.env.example` for the seed password variable (`SEED_DEMO_PASSWORD`). Do **not** commit real credentials.
+Live Mislaka pulls require `MISLAKA_API_TOKEN`. Without it, import a JSON/CSV export on the regulatory page and run an assessment.
 
 ## Database & migrations
 
@@ -57,7 +58,7 @@ Useful npm scripts:
 | `npm run db:migrate`  | Create + apply a new migration in development |
 | `npm run db:deploy`   | Apply pending migrations (production) |
 | `npm run db:reset`    | Drop and reseed the database (destructive) |
-| `npm run db:seed`     | Idempotent seed of demo data |
+| `npm run db:seed`     | Upsert institution catalog and purge leftover demo accounts |
 
 `npm start` (and the Docker / nixpacks containers) automatically run `prisma migrate deploy` and the seed before launching Next.js. Set `SKIP_SEED=1` to skip seeding.
 
@@ -74,7 +75,7 @@ SQLite database the app uses, so they work even when the UI login is broken:
 | `npm run admin:create-admin -- <email> <password> [first] [last]` | Create or promote a `super_admin` |
 | `npm run admin:promote -- <email> <role>` | Change role (super_admin / admin / agency_owner / agent / sub_agent / client) |
 
-Useful when the seed didn't run, the demo password was rotated, or you just
+Useful when the seed didn't run, a password was rotated, or you just
 need a fresh admin in production. Example:
 
 ```bash

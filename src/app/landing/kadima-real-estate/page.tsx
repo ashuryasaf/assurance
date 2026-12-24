@@ -25,10 +25,10 @@ const WHAT_YOU_GET = [
   { icon: '🤝', title: 'פגישת ייעוץ', body: 'פגישה אישית ללא התחייבות עם מומחה נדל"ן מוסמך.' },
 ];
 
-const TESTIMONIALS = [
-  { quote: 'קנינו חלקה במתחם H לפני שנה. כבר היום הערך עלה ב-25%. הליווי היה מושלם.', author: 'דני ורונית, כפר סבא' },
-  { quote: 'הציגו לנו את כל המידע התכנוני בשקיפות מלאה. ידענו בדיוק מה אנחנו קונים.', author: 'מוטי, הרצליה' },
-  { quote: 'ליווי משפטי מהשורה הראשונה. הרגשנו בטוחים לאורך כל הדרך.', author: 'שירה ואלון, רעננה' },
+const PROCESS = [
+  { title: 'השארת פרטים', body: 'הפנייה נשמרת במערכת עם מקור הקמפיין.' },
+  { title: 'מידע תכנוני', body: 'הנציג מציג את פרטי המתחם והשלב התכנוני כפי שהם ידועים בתיק.' },
+  { title: 'ליווי עד חתימה', body: 'המשך הטיפול מתועד בתיק הלקוח.' },
 ];
 
 export default function KadimaRealEstateLandingPage() {
@@ -102,7 +102,7 @@ export default function KadimaRealEstateLandingPage() {
   const heroBackground = useMemo(
     () => ({
       backgroundImage:
-        "radial-gradient(circle at 20% 80%, rgba(34,139,34,0.12) 0%, transparent 40%), radial-gradient(circle at 85% 0%, rgba(36,81,160,0.35) 0%, transparent 45%), linear-gradient(135deg, #0a1628 0%, #1e3a6e 55%, #0f2244 100%)",
+        "radial-gradient(circle at 20% 80%, rgba(34,139,34,0.10) 0%, transparent 40%), radial-gradient(circle at 85% 0%, rgba(59,108,179,0.28) 0%, transparent 45%), linear-gradient(180deg, #163056 0%, #1d3d6c 55%, #24497c 100%)",
     }),
     [],
   );
@@ -212,20 +212,20 @@ export default function KadimaRealEstateLandingPage() {
         </div>
       </section>
 
-      {/* TESTIMONIALS */}
+      {/* PROCESS */}
       <section style={{ maxWidth: '1180px', margin: '64px auto 0', padding: '0 24px' }}>
         <h2 style={{ fontSize: '28px', fontWeight: 800, color: '#1e3a6e', marginBottom: '24px', textAlign: 'center' }}>
-          לקוחות מדברים
+          איך התהליך עובד
         </h2>
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))', gap: '16px' }}>
-          {TESTIMONIALS.map((t, i) => (
+          {PROCESS.map((step, i) => (
             <div key={i} style={{
               background: 'white', borderRadius: '16px', padding: '24px',
               boxShadow: '0 8px 24px rgba(15,34,68,0.06)',
             }}>
-              <div style={{ fontSize: '32px', color: '#c9a227', marginBottom: '6px' }}>&ldquo;</div>
-              <div style={{ fontSize: '15px', color: '#1e3a6e', lineHeight: 1.6, marginBottom: '12px' }}>{t.quote}</div>
-              <div style={{ fontSize: '13px', color: '#52668c', fontWeight: 600 }}>— {t.author}</div>
+              <div style={{ fontSize: '13px', color: '#c9a227', fontWeight: 700, marginBottom: '6px' }}>שלב {i + 1}</div>
+              <div style={{ fontSize: '17px', color: '#1e3a6e', fontWeight: 700, marginBottom: '8px' }}>{step.title}</div>
+              <div style={{ fontSize: '14px', color: '#52668c', lineHeight: 1.6 }}>{step.body}</div>
             </div>
           ))}
         </div>

@@ -115,7 +115,7 @@ async function createAdmin(
         firstName,
         lastName,
         phone: "",
-        idNumber: "",
+        idNumber: `admin:${lowered}`,
         role: "super_admin",
         permissions: JSON.stringify(ROLE_PERMISSIONS.super_admin),
         isActive: true,

@@ -17,6 +17,7 @@ type SummaryResponse = {
     totalInvestments: number;
     totalReturns: number;
     regulatoryFeeds: number;
+    regulatoryByType?: { maslaka: boolean; har_bituach: boolean; gamal_net: boolean };
   };
   policyDistribution: ChartItem[];
   monthlyPremiums: { month: string; value: number }[];
@@ -44,15 +45,16 @@ export default function DashboardPage() {
   const quickActions = [
     { label: t('newPolicy'), icon: '📋', href: '/dashboard/policies', color: '#1e3a6e' },
     { label: t('uploadDocument'), icon: '📤', href: '/dashboard/documents', color: '#2451a0' },
-    { label: t('generateReport'), icon: '📊', href: '/dashboard/reports', color: '#c9a227' },
-    { label: t('contactAgent'), icon: '🤖', href: '/dashboard/ai-assistant', color: '#1a8c5a' },
+    { label: t('assessments'), icon: '🧠', href: '/dashboard/assessments', color: '#c9a227' },
+    { label: t('billing'), icon: '💳', href: '/dashboard/billing', color: '#1a8c5a' },
   ];
 
+  const feeds = summary?.regulatoryByType;
   const services = [
-    { label: t('harBituach'), icon: '🏔️', status: t('connected'), color: '#22c55e', href: '/dashboard/regulatory' },
-    { label: t('maslakaHapensionit'), icon: '🏦', status: t('connected'), color: '#22c55e', href: '/dashboard/regulatory' },
-    { label: t('gamalNet'), icon: '💼', status: t('connected'), color: '#22c55e', href: '/dashboard/regulatory' },
-    { label: t('harHakesef'), icon: '💰', status: t('connected'), color: '#22c55e', href: '/dashboard/regulatory' },
+    { label: t('harBituach'), icon: '🏔️', status: feeds?.har_bituach ? t('connected') : t('disconnected'), color: feeds?.har_bituach ? '#22c55e' : '#6b7a9a', href: '/dashboard/regulatory' },
+    { label: t('maslakaHapensionit'), icon: '🏦', status: feeds?.maslaka ? t('connected') : t('disconnected'), color: feeds?.maslaka ? '#22c55e' : '#6b7a9a', href: '/dashboard/regulatory' },
+    { label: t('gamalNet'), icon: '💼', status: feeds?.gamal_net ? t('connected') : t('disconnected'), color: feeds?.gamal_net ? '#22c55e' : '#6b7a9a', href: '/dashboard/regulatory' },
+    { label: t('companies'), icon: '🏢', status: t('companies'), color: '#2c5594', href: '/dashboard/companies' },
   ];
 
   return (
@@ -91,7 +93,7 @@ export default function DashboardPage() {
         ))}
       </div>
 
-      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '20px', marginBottom: '24px' }}>
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))', gap: '20px', marginBottom: '24px' }}>
         <div className="card" style={{ padding: '24px' }}>
           <h3 style={{ fontSize: '17px', fontWeight: '700', color: '#1e3a6e', marginBottom: '20px' }}>
             {t('portfolioOverview')}

@@ -20,7 +20,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
     return (
       <div style={{
         minHeight: '100vh', display: 'flex', alignItems: 'center', justifyContent: 'center',
-        background: '#f5f7fc',
+        background: 'var(--color-background)',
       }}>
         <div style={{ textAlign: 'center' }}>
           <div style={{ fontSize: '48px', marginBottom: '12px' }}>🛡️</div>
@@ -37,7 +37,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
     <div style={{
       display: 'flex',
       minHeight: '100vh',
-      background: '#f5f7fc',
+      background: 'var(--color-background)',
     }}>
       <DashboardSidebar />
       <div style={{ flex: 1, display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>

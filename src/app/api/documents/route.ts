@@ -4,6 +4,7 @@ import { clientScopeIdsFor, canAccessClient } from "@/lib/scope";
 import { handleError, ok, err } from "@/lib/api";
 import { serializeDocument } from "@/lib/serializers";
 import { writeUpload } from "@/lib/storage";
+import { sha256Hex } from "@/lib/integrity/hash";
 
 export async function GET(req: Request) {
   try {
@@ -113,17 +114,8 @@ export async function POST(req: Request) {
         clientId: targetClientId,
         uploadedById: me.id,
         tags: JSON.stringify(tags),
-        aiAnalysis: JSON.stringify({
-          summary: `מסמך "${file.name}" הועלה ועודכן בארכיון. נשמר במאגר המערכת.`,
-          extractedData: {
-            filename: file.name,
-            size: `${Math.round(file.size / 1024)} KB`,
-            type: file.type,
-          },
-          recommendations: ["המסמך נשמר בהצלחה במאגר", "ניתן להוריד או לחתום עליו"],
-          processedAt: new Date().toISOString(),
-          confidence: 0.9,
-        }),
+        sha256: sha256Hex(buf),
+        aiAnalysis: null,
       },
     });
 

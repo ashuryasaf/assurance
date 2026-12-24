@@ -11,16 +11,16 @@ const TIME_SLOTS: { key: TimeSlot; label: string; hours: string; emoji: string }
 ];
 
 const HIGHLIGHTS = [
-  { icon: '📈', title: 'תשואות מוכחות', body: 'גישה לקרנות נאמנות, תעודות סל ותיקי השקעה מנוהלים עם רקורד מוכח של תשואות.' },
-  { icon: '🏦', title: 'פנסיה והשתלמות', body: 'אופטימיזציה של קופות הגמל, קרנות ההשתלמות והפנסיה שלכם — חיסכון אלפי שקלים.' },
+  { icon: '📈', title: 'תיק השקעות', body: 'ריכוז קרנות, תעודות סל ותיקי השקעה מנוהלים לפי הנתונים שנשמרו בתיק הלקוח.' },
+  { icon: '🏦', title: 'פנסיה והשתלמות', body: 'מיפוי קופות הגמל, קרנות ההשתלמות והפנסיה לפי ייבוא מסלקה וגמל נט.' },
   { icon: '🔍', title: 'ניתוח אישי', body: 'מיפוי פרופיל הסיכון, יעדי ההשקעה ולוח הזמנים שלכם לבניית תיק מותאם.' },
   { icon: '💎', title: 'השקעות אלטרנטיביות', body: 'גישה להשקעות פרטיות, קרנות גידור ונדל"ן מניב שלא זמינות לציבור הרחב.' },
 ];
 
-const TESTIMONIALS = [
-  { quote: 'בזכות הייעוץ הצמוד הגדלנו את התשואה על תיק ההשקעות ב-18% תוך שנה.', author: 'אבי ונורית, הרצליה' },
-  { quote: 'גילינו שמשלמים דמי ניהול כפולים בפנסיה. החיסכון — מעל 200,000 ₪ לפנסיה.', author: 'שרון, רמת גן' },
-  { quote: 'השקעה ראשונה בחיים — הרגשנו בטוחים עם הליווי. היום התיק מניב 12% שנתי.', author: 'ליאת ויותם, תל אביב' },
+const PROCESS = [
+  { title: 'השארת פרטים', body: 'הפנייה נשמרת בתיק הסוכנות עם מקור הקמפיין.' },
+  { title: 'ייבוא מסלקה וגמל נט', body: 'הסוכן טוען את קבצי הצבירה והדמי ניהול שנשמרו לתיק.' },
+  { title: 'הערכת תיק', body: 'מופקים ממצאי דמי ניהול, פערי חיסכון והתאמת מסלול לפי העובדות בלבד.' },
 ];
 
 export default function InvestmentsLandingPage() {
@@ -94,7 +94,7 @@ export default function InvestmentsLandingPage() {
   const heroBackground = useMemo(
     () => ({
       backgroundImage:
-        "radial-gradient(circle at 20% 20%, rgba(201,162,39,0.18) 0%, transparent 38%), radial-gradient(circle at 85% 0%, rgba(36,81,160,0.35) 0%, transparent 45%), linear-gradient(135deg, #0a1628 0%, #1e3a6e 55%, #0f2244 100%)",
+        "radial-gradient(circle at 20% 20%, rgba(227,191,111,0.16) 0%, transparent 38%), radial-gradient(circle at 85% 0%, rgba(59,108,179,0.28) 0%, transparent 45%), linear-gradient(180deg, #163056 0%, #1d3d6c 55%, #24497c 100%)",
     }),
     [],
   );
@@ -206,17 +206,17 @@ export default function InvestmentsLandingPage() {
 
       <section style={{ maxWidth: '1180px', margin: '64px auto 0', padding: '0 24px' }}>
         <h2 style={{ fontSize: '28px', fontWeight: 800, color: '#1e3a6e', marginBottom: '24px', textAlign: 'center' }}>
-          לקוחות מדברים
+          איך התהליך עובד
         </h2>
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))', gap: '16px' }}>
-          {TESTIMONIALS.map((t, i) => (
+          {PROCESS.map((step, i) => (
             <div key={i} style={{
               background: 'white', borderRadius: '16px', padding: '24px',
               boxShadow: '0 8px 24px rgba(15,34,68,0.06)',
             }}>
-              <div style={{ fontSize: '32px', color: '#c9a227', marginBottom: '6px' }}>&ldquo;</div>
-              <div style={{ fontSize: '15px', color: '#1e3a6e', lineHeight: 1.6, marginBottom: '12px' }}>{t.quote}</div>
-              <div style={{ fontSize: '13px', color: '#52668c', fontWeight: 600 }}>— {t.author}</div>
+              <div style={{ fontSize: '13px', color: '#c9a227', fontWeight: 700, marginBottom: '6px' }}>שלב {i + 1}</div>
+              <div style={{ fontSize: '17px', color: '#1e3a6e', fontWeight: 700, marginBottom: '8px' }}>{step.title}</div>
+              <div style={{ fontSize: '14px', color: '#52668c', lineHeight: 1.6 }}>{step.body}</div>
             </div>
           ))}
         </div>

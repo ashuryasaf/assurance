@@ -1,0 +1,197 @@
+import { matchInstitution } from "@/lib/institutions/catalog";
+import { roundMoney, safeNumber, sha256Hex, canonicalJson } from "@/lib/integrity/hash";
+import type {
+  AssessmentFactInput,
+  AssessmentFindingInput,
+  Customer360,
+} from "./types";
+
+const COVERAGE_LINES = ["life", "health", "car", "home"] as const;
+
+function policyTypeOf(fact: AssessmentFactInput): string {
+  const raw = String(fact.value.type ?? fact.value.productType ?? "").toLowerCase();
+  if (/חיים|life|ריסק/.test(raw)) return "life";
+  if (/בריאות|health|סיעוד/.test(raw)) return "health";
+  if (/רכב|car|חובה|מקיף/.test(raw)) return "car";
+  if (/דירה|home|מבנה/.test(raw)) return "home";
+  if (/פנסיה|pension/.test(raw)) return "pension";
+  if (/גמל|השתלמות|gemel/.test(raw)) return "gemel";
+  return raw || fact.factType;
+}
+
+export function buildCustomer360(clientId: string, facts: AssessmentFactInput[]): Customer360 {
+  const policies = facts.filter((f) => f.factType === "insurance_policy").map((f) => f.value);
+  const pension = facts.filter((f) => f.factType === "pension_account").map((f) => f.value);
+  const gemel = facts.filter((f) => f.factType === "gemel_account").map((f) => f.value);
+  const investments = facts.filter((f) => f.factType === "investment").map((f) => f.value);
+
+  const monthlyPremium = roundMoney(
+    policies.reduce((s, p) => s + safeNumber(p.premium), 0),
+  );
+  const coverageAmount = roundMoney(
+    policies.reduce((s, p) => s + safeNumber(p.coverageAmount), 0),
+  );
+  const pensionSavings = roundMoney(pension.reduce((s, p) => s + safeNumber(p.balance), 0));
+  const gemelBalance = roundMoney(gemel.reduce((s, p) => s + safeNumber(p.balance), 0));
+  const investmentValue = roundMoney(investments.reduce((s, p) => s + safeNumber(p.value ?? p.balance), 0));
+
+  const institutions = Array.from(
+    new Set(
+      facts
+        .map((f) => String(f.value.provider ?? f.value.company ?? ""))
+        .filter(Boolean),
+    ),
+  );
+
+  return {
+    clientId,
+    factCount: facts.length,
+    policies,
+    pension,
+    gemel,
+    investments,
+    totals: { monthlyPremium, coverageAmount, pensionSavings, gemelBalance, investmentValue },
+    institutions,
+    sources: Array.from(new Set(facts.map((f) => f.source))),
+  };
+}
+
+export function assessCustomer(profile: Customer360, facts: AssessmentFactInput[]): {
+  score: number;
+  level: "low" | "medium" | "high";
+  findings: AssessmentFindingInput[];
+} {
+  const findings: AssessmentFindingInput[] = [];
+  let score = 0;
+
+  if (profile.factCount === 0) {
+    findings.push({
+      severity: "high",
+      category: "data_gap",
+      title: "אין עובדות בתיק הלקוח",
+      detail: "לא נמצאו פוליסות, ייבוא מסלקה או מסמכים שניתן להעריך.",
+      evidence: { factCount: 0 },
+      recommendation: "ייבא דוח מסלקה / הר הביטוח / גמל נט או צור פוליסות בתיק.",
+    });
+    return { score: 100, level: "high", findings };
+  }
+
+  const covered = new Set(
+    facts
+      .filter((f) => f.factType === "insurance_policy")
+      .map(policyTypeOf),
+  );
+  for (const line of COVERAGE_LINES) {
+    if (!covered.has(line)) {
+      score += 12;
+      findings.push({
+        severity: "medium",
+        category: "coverage_gap",
+        title: `חסר כיסוי ${line}`,
+        detail: `לא נמצאה פוליסת ${line} פעילה בעובדות המיובאות או בתיק הסוכנות.`,
+        evidence: { missing: line, present: Array.from(covered) },
+        recommendation: "בדוק מול הר הביטוח והשלם כיסוי לפי צורכי הלקוח.",
+      });
+    }
+  }
+
+  const pensionFacts = facts.filter((f) => f.factType === "pension_account");
+  if (pensionFacts.length === 0) {
+    score += 15;
+    findings.push({
+      severity: "high",
+      category: "pension_gap",
+      title: "לא נמצאו חשבונות פנסיה",
+      detail: "אין עובדות מסלקה או פוליסות פנסיה בתיק.",
+      evidence: { pensionAccounts: 0 },
+      recommendation: "ייבא דוח מסלקה פנסיונית לפני מתן ייעוץ פנסיוני.",
+    });
+  }
+
+  for (const fact of pensionFacts) {
+    const fee = safeNumber(fact.value.managementFee);
+    if (fee > 0.5) {
+      score += 8;
+      findings.push({
+        severity: fee > 0.8 ? "high" : "medium",
+        category: "management_fee",
+        title: "דמי ניהול גבוהים בקרן פנסיה",
+        detail: `דמי הניהול ב-${fact.label} הם ${fee}% לפי הנתון המיובא.`,
+        evidence: { account: fact.label, managementFee: fee, source: fact.source },
+        recommendation: "השווה מול ממוצע השוק ונהל משא ומתן או ניוד בהתאם לתקנון.",
+      });
+    }
+  }
+
+  const byType = new Map<string, AssessmentFactInput[]>();
+  for (const fact of facts.filter((f) => f.factType === "insurance_policy")) {
+    const key = policyTypeOf(fact);
+    const list = byType.get(key) ?? [];
+    list.push(fact);
+    byType.set(key, list);
+  }
+  for (const [type, list] of byType) {
+    if (list.length > 1 && (type === "health" || type === "life")) {
+      score += 6;
+      findings.push({
+        severity: "low",
+        category: "duplicate_cover",
+        title: `כיסוי כפול ב${type}`,
+        detail: `נמצאו ${list.length} רשומות מסוג ${type}.`,
+        evidence: { type, labels: list.map((f) => f.label) },
+        recommendation: "בדוק חפיפה מול שב\"ן ופוליסות קיימות לפני חידוש.",
+      });
+    }
+  }
+
+  const unmatched = facts.filter((f) => {
+    const provider = String(f.value.provider ?? f.value.company ?? "");
+    return provider && !matchInstitution(provider);
+  });
+  if (unmatched.length > 0) {
+    score += 5;
+    findings.push({
+      severity: "low",
+      category: "institution_match",
+      title: "יצרן שלא זוהה במאגר המוסדי",
+      detail: "חלק מהרשומות לא הותאמו לחברת ביטוח, פנסיה או השקעות מוכרת.",
+      evidence: { labels: unmatched.map((f) => f.label), providers: unmatched.map((f) => f.value.provider ?? f.value.company) },
+      recommendation: "אמת את שם היצרן מול הרישיון ברשות שוק ההון.",
+    });
+  }
+
+  const internalPolicies = facts.filter((f) => f.source === "policy");
+  const harPolicies = facts.filter((f) => f.source === "har_bituach");
+  if (internalPolicies.length > 0 && harPolicies.length > 0) {
+    const harNumbers = new Set(harPolicies.map((f) => String(f.value.policyNumber ?? f.label)));
+    const missingOnHar = internalPolicies.filter((f) => !harNumbers.has(String(f.value.policyNumber ?? f.label)));
+    if (missingOnHar.length > 0) {
+      score += 10;
+      findings.push({
+        severity: "medium",
+        category: "reconciliation",
+        title: "פער בין תיק הסוכנות להר הביטוח",
+        detail: "פוליסות בתיק הפנימי לא הופיעו בייבוא הר הביטוח.",
+        evidence: { policyNumbers: missingOnHar.map((f) => f.label) },
+        recommendation: "רענן את הר הביטוח ובדוק סטטוס מול היצרן.",
+      });
+    }
+  }
+
+  score = Math.max(0, Math.min(100, Math.round(score)));
+  const level = score >= 60 ? "high" : score >= 30 ? "medium" : "low";
+  if (findings.length === 0) {
+    findings.push({
+      severity: "info",
+      category: "ok",
+      title: "לא נמצאו פערים מהותיים",
+      detail: "ההערכה התבססה רק על עובדות שמורות בתיק.",
+      evidence: { factCount: profile.factCount, totals: profile.totals },
+    });
+  }
+  return { score, level, findings };
+}
+
+export function assessmentIntegrity(payload: unknown): string {
+  return sha256Hex(canonicalJson(payload));
+}

@@ -17,10 +17,10 @@ const HIGHLIGHTS = [
   { icon: '🛡️', title: 'שקיפות מלאה', body: 'כל הנתונים, החוזים והמסמכים שלך זמינים בלוח בקרה דיגיטלי מאובטח.' },
 ];
 
-const TESTIMONIALS = [
-  { quote: 'תוך שבועיים סגרנו דירה להשקעה במחיר שלא חשבנו שאפשרי. ליווי צמוד עד הקבלן.', author: 'יואב ושרית, רעננה' },
-  { quote: 'הציעו לנו 3 חלופות מותאמות לתקציב, לא ניסו "למכור" – פשוט ייעצו. סוף סוף.', author: 'מרים, חיפה' },
-  { quote: 'נציג אחד, אחראי על הכל. הכי הרגעת ראש שאפשר היה לקבל בעסקה כזו.', author: 'אסף, תל אביב' },
+const PROCESS = [
+  { title: 'השארת פרטים', body: 'הפנייה נשמרת במערכת עם מקור הקמפיין וזמן החזרה המועדף.' },
+  { title: 'שיחת התאמה', body: 'נציג חוזר בזמן שביקשתם וממפה תקציב, אזור וסוג הנכס.' },
+  { title: 'ליווי עד סגירה', body: 'המשך הטיפול מתועד בתיק הלקוח בלי נתוני דוגמה.' },
 ];
 
 export default function RealEstateLandingPage() {
@@ -96,7 +96,7 @@ export default function RealEstateLandingPage() {
   const heroBackground = useMemo(
     () => ({
       backgroundImage:
-        "radial-gradient(circle at 20% 20%, rgba(201,162,39,0.18) 0%, transparent 38%), radial-gradient(circle at 85% 0%, rgba(36,81,160,0.35) 0%, transparent 45%), linear-gradient(135deg, #0a1628 0%, #1e3a6e 55%, #0f2244 100%)",
+        "radial-gradient(circle at 20% 20%, rgba(227,191,111,0.16) 0%, transparent 38%), radial-gradient(circle at 85% 0%, rgba(59,108,179,0.28) 0%, transparent 45%), linear-gradient(180deg, #163056 0%, #1d3d6c 55%, #24497c 100%)",
     }),
     [],
   );
@@ -131,9 +131,9 @@ export default function RealEstateLandingPage() {
 
             <div style={{ display: 'flex', flexWrap: 'wrap', gap: '24px', marginBottom: '36px' }}>
               {[
-                ['🏘️', '+1,200 לקוחות', 'תיק אישי'],
-                ['📞', '24 שעות', 'זמן מענה'],
-                ['🔒', '100%', 'דיסקרטיות'],
+                ['🏘️', 'תיק אישי', 'התאמה לפרופיל ההשקעה'],
+                ['📞', 'חזרה', 'בזמן שנוח לכם'],
+                ['🔒', 'דיסקרטיות', 'הפנייה נשמרת במערכת'],
               ].map(([icon, big, small]) => (
                 <div key={small} style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
                   <span style={{ fontSize: '28px' }}>{icon}</span>
@@ -208,20 +208,20 @@ export default function RealEstateLandingPage() {
         </div>
       </section>
 
-      {/* TESTIMONIALS */}
+      {/* PROCESS */}
       <section style={{ maxWidth: '1180px', margin: '64px auto 0', padding: '0 24px' }}>
         <h2 style={{ fontSize: '28px', fontWeight: 800, color: '#1e3a6e', marginBottom: '24px', textAlign: 'center' }}>
-          לקוחות מדברים
+          איך התהליך עובד
         </h2>
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))', gap: '16px' }}>
-          {TESTIMONIALS.map((t, i) => (
+          {PROCESS.map((step, i) => (
             <div key={i} style={{
               background: 'white', borderRadius: '16px', padding: '24px',
               boxShadow: '0 8px 24px rgba(15,34,68,0.06)',
             }}>
-              <div style={{ fontSize: '32px', color: '#c9a227', marginBottom: '6px' }}>“</div>
-              <div style={{ fontSize: '15px', color: '#1e3a6e', lineHeight: 1.6, marginBottom: '12px' }}>{t.quote}</div>
-              <div style={{ fontSize: '13px', color: '#52668c', fontWeight: 600 }}>— {t.author}</div>
+              <div style={{ fontSize: '13px', color: '#c9a227', fontWeight: 700, marginBottom: '6px' }}>שלב {i + 1}</div>
+              <div style={{ fontSize: '17px', color: '#1e3a6e', fontWeight: 700, marginBottom: '8px' }}>{step.title}</div>
+              <div style={{ fontSize: '14px', color: '#52668c', lineHeight: 1.6 }}>{step.body}</div>
             </div>
           ))}
         </div>
