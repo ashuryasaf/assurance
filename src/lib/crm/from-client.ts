@@ -40,8 +40,17 @@ export async function upsertLeadFromClient(
 
   const existing = await prisma.lead.findUnique({ where: { idNumber } });
   if (existing) {
-    const ownsLead = me.role === "client" && existing.idNumber === idNumber;
-    if (!ownsLead && !canModifyLead(me, existing)) {
+    if (me.role === "client") {
+      const sameAgency = Boolean(client.agencyId && existing.agencyId && client.agencyId === existing.agencyId);
+      const unassigned = !existing.agentId && !existing.agencyId;
+      if (!sameAgency && !unassigned) {
+        throw new Error("Lead belongs to another tenant");
+      }
+      // Clients may attach a quote communication, but they cannot read or
+      // overwrite an existing CRM record through a self-asserted ID.
+      return existing;
+    }
+    if (!canModifyLead(me, existing)) {
       throw new Error("Lead belongs to another tenant");
     }
     return prisma.lead.update({
@@ -54,7 +63,7 @@ export async function upsertLeadFromClient(
         source: existing.source || input.source,
         notes: input.notes,
         customerType: existing.customerType || customerType,
-        agentId: existing.agentId ?? (me.role === "client" ? null : me.id),
+        agentId: existing.agentId ?? me.id,
         agencyId: existing.agencyId ?? client.agencyId ?? me.agencyId ?? null,
       },
     });
