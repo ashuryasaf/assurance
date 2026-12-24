@@ -43,7 +43,12 @@ export async function upsertLeadFromClient(
     if (me.role === "client") {
       const sameAgency = Boolean(client.agencyId && existing.agencyId && client.agencyId === existing.agencyId);
       const unassigned = !existing.agentId && !existing.agencyId;
-      if (!sameAgency && !unassigned) {
+      const sameEmail = Boolean(
+        client.email &&
+        existing.email &&
+        client.email.trim().toLowerCase() === existing.email.trim().toLowerCase(),
+      );
+      if (!sameAgency && !unassigned && !sameEmail) {
         throw new Error("Lead belongs to another tenant");
       }
       // Clients may attach a quote communication, but they cannot read or
