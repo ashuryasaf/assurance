@@ -12,11 +12,9 @@ const MAX_XLSX_RATIO = 1000;
 const MAX_XLSX_COLUMNS = 16384;
 const MAX_XLSX_ROWS = 1_048_576;
 const UNSAFE_KEYS = new Set(["__proto__", "prototype", "constructor"]);
-const UNSAFE_XML_ID = /\bid\s*=\s*(?:["'](?:__proto__|prototype|constructor)["']|(?:__proto__|prototype|constructor)\b)/i;
-const COL_TAG = /<col\b([^>]*)\/?>/gi;
-const COL_MIN = /\bmin\s*=\s*["']?(\d+)/i;
-const COL_MAX = /\bmax\s*=\s*["']?(\d+)/i;
-const ROW_TAG = /<row\b/gi;
+const XML_TAG = /<([A-Za-z_][\w:.-]*)\b([^>]*)\/?>/g;
+const XML_ATTR = /([A-Za-z_:][\w:.-]*)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'=<>`]+))/g;
+const XML_ENTITY = /&(#x[0-9a-fA-F]+|#\d+|quot|apos|lt|gt|amp);/g;
 
 export function assertSafeXlsxArchive(buffer: Buffer): void {
   const eocd = findEndOfCentralDirectory(buffer);
@@ -69,7 +67,7 @@ export function assertSafeXlsxArchive(buffer: Buffer): void {
       throw new Error("Excel file compression ratio is too high");
     }
     const name = buffer.subarray(offset + 46, offset + 46 + nameLen).toString("utf8");
-    if (name.toLowerCase().endsWith(".xml")) assertSafeXlsxXml(inflated.data);
+    if (looksLikeXml(name, inflated.data)) assertSafeXlsxXml(inflated.data);
     offset = recordEnd;
   }
   if (actualCount !== entryCount || offset !== centralEnd) {
@@ -127,30 +125,87 @@ function inflateXlsxEntry(
   }
 }
 
+function looksLikeXml(name: string, data: Buffer): boolean {
+  const lower = name.toLowerCase();
+  if (lower.endsWith(".xml") || lower.endsWith(".rels") || lower.endsWith(".vml")) return true;
+  const head = data.subarray(0, 128).toString("utf8").replace(/^\uFEFF/, "").trimStart();
+  return head.startsWith("<");
+}
+
+function decodeXmlEntities(value: string): string {
+  return value.replace(XML_ENTITY, (all, body: string) => {
+    if (body[0] === "#") {
+      const code = body[1] === "x" || body[1] === "X"
+        ? Number.parseInt(body.slice(2), 16)
+        : Number.parseInt(body.slice(1), 10);
+      if (!Number.isFinite(code) || code < 0 || code > 0x10ffff) return all;
+      try {
+        return String.fromCodePoint(code);
+      } catch {
+        return all;
+      }
+    }
+    switch (body) {
+      case "quot": return "\"";
+      case "apos": return "'";
+      case "lt": return "<";
+      case "gt": return ">";
+      case "amp": return "&";
+      default: return all;
+    }
+  });
+}
+
+function xmlAttributes(attrs: string): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (const match of attrs.matchAll(XML_ATTR)) {
+    const name = match[1]?.toLowerCase();
+    if (!name) continue;
+    out[name] = decodeXmlEntities(match[2] ?? match[3] ?? match[4] ?? "");
+  }
+  return out;
+}
+
+function excelColumnIndex(value: string | undefined): number {
+  // ExcelJS reads col min/max with parseInt(..., 10), so "+30000" and " 30000" expand.
+  if (value == null || value === "") return 0;
+  const parsed = Number.parseInt(value, 10);
+  return Number.isFinite(parsed) ? parsed : 0;
+}
+
+function localXmlName(tag: string): string {
+  const colon = tag.lastIndexOf(":");
+  return (colon >= 0 ? tag.slice(colon + 1) : tag).toLowerCase();
+}
+
 function assertSafeXlsxXml(xml: Buffer): void {
   const text = xml.toString("utf8");
-  if (UNSAFE_XML_ID.test(text)) {
-    throw new Error("Excel file contains unsupported markup");
-  }
   let spannedColumns = 0;
-  for (const match of text.matchAll(COL_TAG)) {
-    const attrs = match[1] ?? "";
-    const min = Number(COL_MIN.exec(attrs)?.[1] ?? 0);
-    const max = Number(COL_MAX.exec(attrs)?.[1] ?? 0);
-    if (!Number.isInteger(min) || !Number.isInteger(max) || min < 0 || max < 0) {
+  let rowCount = 0;
+  for (const match of text.matchAll(XML_TAG)) {
+    const tag = localXmlName(match[1] ?? "");
+    const attrs = xmlAttributes(match[2] ?? "");
+    const id = attrs.id?.trim();
+    if (id && UNSAFE_KEYS.has(id)) {
       throw new Error("Excel file contains unsupported markup");
     }
-    if (min > MAX_XLSX_COLUMNS || max > MAX_XLSX_COLUMNS || (min > 0 && max > 0 && max < min)) {
-      throw new Error("Excel file contains unsupported markup");
+    if (tag === "col") {
+      const min = excelColumnIndex(attrs.min);
+      const max = excelColumnIndex(attrs.max);
+      if (min < 0 || max < 0 || min > MAX_XLSX_COLUMNS || max > MAX_XLSX_COLUMNS || (min > 0 && max > 0 && max < min)) {
+        throw new Error("Excel file contains unsupported markup");
+      }
+      if (min > 0 && max >= min) spannedColumns += max - min + 1;
+      if (spannedColumns > MAX_XLSX_COLUMNS) {
+        throw new Error("Excel file contains unsupported markup");
+      }
     }
-    if (min > 0 && max >= min) spannedColumns += max - min + 1;
-    if (spannedColumns > MAX_XLSX_COLUMNS) {
-      throw new Error("Excel file contains unsupported markup");
+    if (tag === "row") {
+      rowCount += 1;
+      if (rowCount > MAX_XLSX_ROWS) {
+        throw new Error("Excel file contains unsupported markup");
+      }
     }
-  }
-  const rows = text.match(ROW_TAG);
-  if (rows && rows.length > MAX_XLSX_ROWS) {
-    throw new Error("Excel file contains unsupported markup");
   }
 }
 
