@@ -11,7 +11,10 @@ const MAX_XLSX_UNCOMPRESSED = 256 * 1024 * 1024;
 const MAX_XLSX_RATIO = 1000;
 const MAX_XLSX_COLUMNS = 16384;
 const MAX_XLSX_ROWS = 1_048_576;
+// ExcelJS materializes every cell in merge, validation, formula, and defined-name ranges.
+const MAX_XLSX_EXPANDED_CELLS = 1_048_576;
 const UNSAFE_KEYS = new Set(["__proto__", "prototype", "constructor"]);
+const RANGE_ATTRS = new Set(["ref", "sqref"]);
 const XML_ATTR = /([A-Za-z_:][\w:.-]*)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'=<>`]+))/g;
 const XML_ENTITY = /&(#x[0-9a-fA-F]+|#\d+|quot|apos|lt|gt|amp);/g;
 
@@ -35,6 +38,7 @@ export function assertSafeXlsxArchive(buffer: Buffer): void {
   let offset = centralOffset;
   let actualCount = 0;
   let uncompressedTotal = 0;
+  let expandedTotal = 0;
   while (offset < centralEnd) {
     if (offset + 46 > centralEnd || buffer.readUInt32LE(offset) !== 0x02014b50) {
       throw new Error("Excel file is truncated or corrupt");
@@ -66,7 +70,12 @@ export function assertSafeXlsxArchive(buffer: Buffer): void {
       throw new Error("Excel file compression ratio is too high");
     }
     const name = buffer.subarray(offset + 46, offset + 46 + nameLen).toString("utf8");
-    if (looksLikeXml(name, inflated.data)) assertSafeXlsxXml(inflated.data);
+    if (looksLikeXml(name, inflated.data)) {
+      expandedTotal += assertSafeXlsxXml(inflated.data);
+      if (expandedTotal > MAX_XLSX_EXPANDED_CELLS) {
+        throw new Error("Excel file contains unsupported markup");
+      }
+    }
     offset = recordEnd;
   }
   if (actualCount !== entryCount || offset !== centralEnd) {
@@ -156,13 +165,156 @@ function decodeXmlEntities(value: string): string {
 }
 
 function xmlAttributes(attrs: string): Record<string, string> {
-  const out: Record<string, string> = {};
+  const out: Record<string, string> = Object.create(null);
   for (const match of attrs.matchAll(XML_ATTR)) {
     const name = match[1]?.toLowerCase();
     if (!name) continue;
     out[name] = decodeXmlEntities(match[2] ?? match[3] ?? match[4] ?? "");
   }
   return out;
+}
+
+function isUnsafeKey(value: string | undefined): boolean {
+  return Boolean(value && UNSAFE_KEYS.has(value.trim().toLowerCase()));
+}
+
+function columnLettersToIndex(letters: string): number {
+  let col = 0;
+  for (const ch of letters.toUpperCase()) {
+    const code = ch.charCodeAt(0);
+    if (code < 65 || code > 90) {
+      throw new Error("Excel file contains unsupported markup");
+    }
+    col = col * 26 + (code - 64);
+    if (col > MAX_XLSX_COLUMNS) {
+      throw new Error("Excel file contains unsupported markup");
+    }
+  }
+  if (col < 1) throw new Error("Excel file contains unsupported markup");
+  return col;
+}
+
+function parseA1Token(token: string): { col: number; row: number } {
+  const match = /^\$?([A-Za-z]{1,3})\$?([0-9]+)$/.exec(token.trim());
+  if (!match) throw new Error("Excel file contains unsupported markup");
+  const row = Number.parseInt(match[2], 10);
+  if (!Number.isSafeInteger(row) || row < 1 || row > MAX_XLSX_ROWS) {
+    throw new Error("Excel file contains unsupported markup");
+  }
+  return { col: columnLettersToIndex(match[1]), row };
+}
+
+function unquoteSheetName(value: string): string {
+  const trimmed = value.trim();
+  if (trimmed.startsWith("'") && trimmed.endsWith("'") && trimmed.length >= 2) {
+    return trimmed.slice(1, -1).replace(/''/g, "'");
+  }
+  return trimmed;
+}
+
+function splitSheetRef(value: string): { sheetName?: string; ref: string } {
+  const decoded = decodeXmlEntities(value).trim();
+  if (!decoded) return { ref: "" };
+  if (decoded.startsWith("'")) {
+    let index = 1;
+    while (index < decoded.length) {
+      if (decoded[index] === "'" && decoded[index + 1] === "'") {
+        index += 2;
+        continue;
+      }
+      if (decoded[index] === "'") break;
+      index += 1;
+    }
+    if (decoded[index] === "'" && decoded[index + 1] === "!") {
+      return {
+        sheetName: unquoteSheetName(decoded.slice(0, index + 1)),
+        ref: decoded.slice(index + 2),
+      };
+    }
+  }
+  const bang = decoded.lastIndexOf("!");
+  if (bang >= 0) {
+    return {
+      sheetName: unquoteSheetName(decoded.slice(0, bang)),
+      ref: decoded.slice(bang + 1),
+    };
+  }
+  return { ref: decoded };
+}
+
+function rangeCellCount(value: string): number {
+  const { sheetName, ref } = splitSheetRef(value);
+  if (isUnsafeKey(sheetName)) {
+    throw new Error("Excel file contains unsupported markup");
+  }
+  const token = ref.replace(/\$/g, "").trim();
+  if (!token || token.startsWith("#")) return 0;
+  const parts = token.split(":");
+  if (parts.length > 2) throw new Error("Excel file contains unsupported markup");
+  const start = parseA1Token(parts[0] ?? "");
+  const end = parts.length === 2 ? parseA1Token(parts[1] ?? "") : start;
+  const rows = Math.abs(end.row - start.row) + 1;
+  const cols = Math.abs(end.col - start.col) + 1;
+  const cells = rows * cols;
+  if (!Number.isSafeInteger(cells) || cells > MAX_XLSX_EXPANDED_CELLS) {
+    throw new Error("Excel file contains unsupported markup");
+  }
+  return cells;
+}
+
+function rangeListCellCount(value: string): number {
+  let cells = 0;
+  for (const part of decodeXmlEntities(value).split(/[\s,]+/)) {
+    if (!part) continue;
+    cells += rangeCellCount(part);
+    if (cells > MAX_XLSX_EXPANDED_CELLS) {
+      throw new Error("Excel file contains unsupported markup");
+    }
+  }
+  return cells;
+}
+
+function assertRangeListBounds(value: string): void {
+  for (const part of decodeXmlEntities(value).split(/[\s,]+/)) {
+    if (!part) continue;
+    const { sheetName, ref } = splitSheetRef(part);
+    if (isUnsafeKey(sheetName)) {
+      throw new Error("Excel file contains unsupported markup");
+    }
+    const token = ref.replace(/\$/g, "").trim();
+    if (!token || token.startsWith("#")) continue;
+    const ends = token.split(":");
+    if (ends.length > 2) throw new Error("Excel file contains unsupported markup");
+    parseA1Token(ends[0] ?? "");
+    if (ends.length === 2) parseA1Token(ends[1] ?? "");
+  }
+}
+
+function definedNameCellCount(formula: string): number {
+  const text = decodeXmlEntities(formula);
+  let cells = 0;
+  const refs = text.match(/(?:'(?:[^']|'')+'|[^'!,\s]+)!\$?[A-Za-z]{1,3}\$?[0-9]+(?::\$?[A-Za-z]{1,3}\$?[0-9]+)?|\$?[A-Za-z]{1,3}\$?[0-9]+:\$?[A-Za-z]{1,3}\$?[0-9]+|\$[A-Za-z]{1,3}\$[0-9]+/g) ?? [];
+  for (const ref of refs) {
+    cells += rangeCellCount(ref);
+    if (cells > MAX_XLSX_EXPANDED_CELLS) {
+      throw new Error("Excel file contains unsupported markup");
+    }
+  }
+  const sheetNames = text.match(/(?:'(?:[^']|'')+'|[^'!,\s()]*)!/g) ?? [];
+  for (const sheet of sheetNames) {
+    if (isUnsafeKey(unquoteSheetName(sheet.slice(0, -1)))) {
+      throw new Error("Excel file contains unsupported markup");
+    }
+  }
+  return cells;
+}
+
+function boundedRowIndex(value: string | undefined): void {
+  if (value == null || value === "") return;
+  const parsed = Number.parseInt(value, 10);
+  if (!Number.isSafeInteger(parsed) || parsed < 1 || parsed > MAX_XLSX_ROWS) {
+    throw new Error("Excel file contains unsupported markup");
+  }
 }
 
 function excelColumnIndex(value: string | undefined): number {
@@ -180,7 +332,7 @@ function excelColumnIndex(value: string | undefined): number {
   return parsed;
 }
 
-function* xmlTags(text: string): Generator<{ name: string; attrs: string }> {
+function* xmlTags(text: string): Generator<{ name: string; attrs: string; text: string }> {
   let index = 0;
   while (index < text.length) {
     const start = text.indexOf("<", index);
@@ -203,9 +355,14 @@ function* xmlTags(text: string): Generator<{ name: string; attrs: string }> {
     }
     const end = findTagEnd(text, start + 1);
     if (end < 0) return;
-    const raw = text.slice(start + 1, end).replace(/\/\s*$/, "");
-    const nameMatch = /^([A-Za-z_][\w:.-]*)\b([\s\S]*)$/.exec(raw);
-    if (nameMatch) yield { name: nameMatch[1], attrs: nameMatch[2] ?? "" };
+    const raw = text.slice(start + 1, end);
+    const selfClosing = /\/\s*$/.test(raw);
+    const nameMatch = /^([A-Za-z_][\w:.-]*)\b([\s\S]*)$/.exec(raw.replace(/\/\s*$/, ""));
+    if (nameMatch) {
+      const nextLt = text.indexOf("<", end + 1);
+      const inner = selfClosing ? "" : text.slice(end + 1, nextLt < 0 ? text.length : nextLt);
+      yield { name: nameMatch[1], attrs: nameMatch[2] ?? "", text: inner };
+    }
     index = end + 1;
   }
 }
@@ -232,15 +389,15 @@ function localXmlName(tag: string): string {
   return (colon >= 0 ? tag.slice(colon + 1) : tag).toLowerCase();
 }
 
-function assertSafeXlsxXml(xml: Buffer): void {
+function assertSafeXlsxXml(xml: Buffer): number {
   const text = xml.toString("utf8");
   let spannedColumns = 0;
   let rowCount = 0;
+  let expandedCells = 0;
   for (const match of xmlTags(text)) {
     const tag = localXmlName(match.name);
     const attrs = xmlAttributes(match.attrs);
-    const id = attrs.id?.trim();
-    if (id && UNSAFE_KEYS.has(id)) {
+    if (isUnsafeKey(attrs.id) || isUnsafeKey(attrs.name) || isUnsafeKey(attrs.displayname)) {
       throw new Error("Excel file contains unsupported markup");
     }
     if (tag === "col") {
@@ -259,8 +416,34 @@ function assertSafeXlsxXml(xml: Buffer): void {
       if (rowCount > MAX_XLSX_ROWS) {
         throw new Error("Excel file contains unsupported markup");
       }
+      boundedRowIndex(attrs.r);
+      if (attrs.spans) {
+        for (const span of attrs.spans.split(":")) {
+          const col = excelColumnIndex(span);
+          if (col < 0 || col > MAX_XLSX_COLUMNS) {
+            throw new Error("Excel file contains unsupported markup");
+          }
+        }
+      }
+    }
+    if (tag === "c" && attrs.r) {
+      rangeCellCount(attrs.r);
+    }
+    if ((tag === "mergecell" || tag === "datavalidation" || tag === "f") && (attrs.ref || attrs.sqref)) {
+      expandedCells += rangeListCellCount(attrs.ref ?? attrs.sqref ?? "");
+    } else {
+      for (const attr of RANGE_ATTRS) {
+        if (attrs[attr]) assertRangeListBounds(attrs[attr]);
+      }
+    }
+    if (tag === "definedname") {
+      expandedCells += definedNameCellCount(match.text);
+    }
+    if (expandedCells > MAX_XLSX_EXPANDED_CELLS) {
+      throw new Error("Excel file contains unsupported markup");
     }
   }
+  return expandedCells;
 }
 
 function findEndOfCentralDirectory(buffer: Buffer): number {
