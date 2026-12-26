@@ -22,7 +22,10 @@ export async function GET(_req: Request, ctx: { params: Promise<{ id: string }> 
       return err(409, "Stored recording failed integrity check");
     }
     const arrBuf = buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength) as ArrayBuffer;
-    const mime = recording.mimeType || (recording.type === "video" ? "video/webm" : "audio/webm");
+    const fallbackMime = recording.type === "video" ? "video/webm" : "audio/webm";
+    const mime = recording.mimeType && !(recording.type === "video" && recording.mimeType === "audio/webm")
+      ? recording.mimeType
+      : fallbackMime;
     const ext = mime.includes("wav") ? "wav" : mime.includes("mpeg") ? "mp3" : mime.includes("mp4") ? "mp4" : mime.includes("ogg") ? "ogg" : "webm";
     return new Response(arrBuf, {
       headers: {

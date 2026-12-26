@@ -28,6 +28,7 @@ export async function GET() {
 
 export async function POST(req: Request) {
   let storedPath: string | null = null;
+  let persisted = false;
   try {
     const me = await requireUser();
     const contentLength = Number(req.headers.get("content-length") || "0");
@@ -67,9 +68,10 @@ export async function POST(req: Request) {
         createdById: me.id,
       },
     });
+    persisted = true;
     return ok({ recording: serializeRecording(created) }, { status: 201 });
   } catch (error) {
-    if (storedPath) await removeUpload(storedPath);
+    if (storedPath && !persisted) await removeUpload(storedPath);
     return handleError(error);
   }
 }

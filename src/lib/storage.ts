@@ -69,21 +69,7 @@ export async function uploadsHealth(): Promise<{
     const probe = path.join(dir, `.write-test-${randomBytes(4).toString("hex")}`);
     await fs.writeFile(probe, "ok");
     await fs.unlink(probe);
-    let fileCount = 0;
-    let bytes = 0;
-    const walk = async (current: string) => {
-      const entries = await fs.readdir(current, { withFileTypes: true });
-      for (const entry of entries) {
-        const next = path.join(current, entry.name);
-        if (entry.isDirectory()) await walk(next);
-        else if (entry.isFile() && !entry.name.endsWith(".part")) {
-          fileCount++;
-          bytes += (await fs.stat(next)).size;
-        }
-      }
-    };
-    await walk(dir);
-    return { writable: true, fileCount, bytes };
+    return { writable: true, fileCount: 0, bytes: 0 };
   } catch (err) {
     return { writable: false, fileCount: 0, bytes: 0, error: (err as Error).message };
   }

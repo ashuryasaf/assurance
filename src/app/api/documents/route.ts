@@ -44,6 +44,7 @@ export const maxDuration = 60;
 
 export async function POST(req: Request) {
   let storedPath: string | null = null;
+  let persisted = false;
   try {
     const me = await requireUser();
     const contentLength = Number(req.headers.get("content-length") || "0");
@@ -120,6 +121,7 @@ export async function POST(req: Request) {
         aiAnalysis: null,
       },
     });
+    persisted = true;
 
     await prisma.activityLog.create({
       data: {
@@ -132,7 +134,7 @@ export async function POST(req: Request) {
 
     return ok({ document: serializeDocument(doc) }, { status: 201 });
   } catch (error) {
-    if (storedPath) await removeUpload(storedPath);
+    if (storedPath && !persisted) await removeUpload(storedPath);
     return handleError(error);
   }
 }

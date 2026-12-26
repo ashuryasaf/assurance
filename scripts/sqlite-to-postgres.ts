@@ -123,7 +123,7 @@ async function main() {
         }
         for (const col of colTypes.keys()) {
           if (!(col in values)) {
-            values[col] = defaultForMissing(table, col);
+            values[col] = defaultForMissing(table, col, row);
           }
         }
         const columns = Object.keys(values);
@@ -211,8 +211,10 @@ function convertValue(raw: unknown, dataType: string, column: string): unknown {
   return raw;
 }
 
-function defaultForMissing(table: string, column: string): unknown {
-  if (table === "Recording" && column === "mimeType") return "audio/webm";
+function defaultForMissing(table: string, column: string, row: Record<string, unknown>): unknown {
+  if (table === "Recording" && column === "mimeType") {
+    return row.type === "video" ? "video/webm" : "audio/webm";
+  }
   if (table === "CustomerImport" && column === "status") return "completed";
   if (table === "CustomerImport" && column === "processedCount") return 0;
   return null;

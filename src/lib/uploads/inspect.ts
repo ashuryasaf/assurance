@@ -1,4 +1,5 @@
 import "server-only";
+import { assertSafeXlsxArchive } from "@/lib/uploads/spreadsheet";
 
 export type UploadKind =
   | "pdf"
@@ -152,6 +153,7 @@ export function assertDocumentUpload(filename: string, buffer: Buffer): { mimeTy
   if (!ok) {
     throw new Error("File contents do not match the declared document type");
   }
+  if (ext === ".xlsx") assertSafeXlsxArchive(buffer);
   return { mimeType: mimeForKind(kind, filename), kind };
 }
 
@@ -169,6 +171,7 @@ export function assertTabularUpload(filename: string, buffer: Buffer): { mimeTyp
   if (!ok) {
     throw new Error("File contents do not match the declared import type");
   }
+  if (ext === ".xlsx") assertSafeXlsxArchive(buffer);
   return { mimeType: mimeForKind(kind, filename), kind };
 }
 

@@ -333,7 +333,7 @@ export async function POST(req: Request) {
         message: `קובץ לקוחות "${finalised.fileName}" נטען: ${createdCount} חדשים, ${updatedCount} עדכונים`,
         icon: "📇",
       },
-    });
+    }).catch(() => undefined);
 
     return ok(
       {
@@ -357,14 +357,16 @@ export async function POST(req: Request) {
     );
   } catch (error) {
     if (jobId) {
-      await prisma.customerImport.update({
-        where: { id: jobId },
+      await prisma.customerImport.updateMany({
+        where: { id: jobId, status: "running" },
         data: { status: "failed", processedCount, createdCount, updatedCount, errorCount },
       }).catch(() => undefined);
     }
     return handleError(error);
   }
 }
+
+const RUNNING_IMPORT_STALE_MS = 10 * 60 * 1000;
 
 async function reconcileImport<T extends {
   id: string;
@@ -374,9 +376,12 @@ async function reconcileImport<T extends {
   createdCount: number;
   updatedCount: number;
   errorCount: number;
+  createdAt: Date;
 }>(job: T): Promise<T> {
-  const stale = job.status === "running" || (job.createdCount + job.updatedCount + job.errorCount === 0 && job.rowCount > 0);
-  if (!stale) return job;
+  const countersEmpty = job.createdCount + job.updatedCount + job.errorCount === 0 && job.rowCount > 0;
+  const runningStale = job.status === "running" && Date.now() - job.createdAt.getTime() >= RUNNING_IMPORT_STALE_MS;
+  if (job.status === "running" && !runningStale) return job;
+  if (!runningStale && !countersEmpty) return job;
   const grouped = await prisma.leadImportRow.groupBy({
     by: ["status"],
     where: { importId: job.id },
@@ -389,11 +394,19 @@ async function reconcileImport<T extends {
   const processedCount = createdCount + updatedCount + errorCount + (counts.skipped ?? 0);
   if (processedCount === 0) return job;
   const status = processedCount >= job.rowCount ? "completed" : "failed";
-  const updated = await prisma.customerImport.update({
-    where: { id: job.id },
+  const updated = await prisma.customerImport.updateMany({
+    where: { id: job.id, status: job.status },
     data: { status, processedCount, createdCount, updatedCount, errorCount },
   });
-  return { ...job, ...updated };
+  if (updated.count === 0) return job;
+  return {
+    ...job,
+    status,
+    processedCount,
+    createdCount,
+    updatedCount,
+    errorCount,
+  };
 }
 
 function stripUndefined<T extends Record<string, unknown>>(obj: T): Partial<T> {

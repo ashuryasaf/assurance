@@ -3,6 +3,75 @@ import Papa from "papaparse";
 
 export type SpreadsheetRow = Record<string, unknown>;
 
+const MAX_XLSX_ENTRIES = 200;
+const MAX_XLSX_UNCOMPRESSED = 40 * 1024 * 1024;
+const MAX_XLSX_RATIO = 100;
+const UNSAFE_KEYS = new Set(["__proto__", "prototype", "constructor"]);
+
+export function assertSafeXlsxArchive(buffer: Buffer): void {
+  const eocd = findEndOfCentralDirectory(buffer);
+  if (eocd < 0) throw new Error("Excel file is not a valid XLSX archive");
+  const entryCount = buffer.readUInt16LE(eocd + 10);
+  const centralSize = buffer.readUInt32LE(eocd + 12);
+  const centralOffset = buffer.readUInt32LE(eocd + 16);
+  if (entryCount === 0 || entryCount > MAX_XLSX_ENTRIES) {
+    throw new Error("Excel file has an unsupported number of internal files");
+  }
+  if (centralOffset + centralSize > buffer.length) {
+    throw new Error("Excel file is truncated or corrupt");
+  }
+
+  let offset = centralOffset;
+  let uncompressedTotal = 0;
+  for (let i = 0; i < entryCount; i++) {
+    if (offset + 46 > buffer.length || buffer.readUInt32LE(offset) !== 0x02014b50) {
+      throw new Error("Excel file is truncated or corrupt");
+    }
+    const flags = buffer.readUInt16LE(offset + 8);
+    const compressed = buffer.readUInt32LE(offset + 20);
+    const uncompressed = buffer.readUInt32LE(offset + 24);
+    const nameLen = buffer.readUInt16LE(offset + 28);
+    const extraLen = buffer.readUInt16LE(offset + 30);
+    const commentLen = buffer.readUInt16LE(offset + 32);
+    if (flags & 0x1) throw new Error("Encrypted Excel files are not supported");
+    if (uncompressed > MAX_XLSX_UNCOMPRESSED) {
+      throw new Error("Excel file expands beyond the allowed size");
+    }
+    uncompressedTotal += uncompressed;
+    if (uncompressedTotal > MAX_XLSX_UNCOMPRESSED) {
+      throw new Error("Excel file expands beyond the allowed size");
+    }
+    if (compressed > 0 && uncompressed / compressed > MAX_XLSX_RATIO) {
+      throw new Error("Excel file compression ratio is too high");
+    }
+    offset += 46 + nameLen + extraLen + commentLen;
+  }
+}
+
+function findEndOfCentralDirectory(buffer: Buffer): number {
+  const min = Math.max(0, buffer.length - 22 - 0xffff);
+  for (let i = buffer.length - 22; i >= min; i--) {
+    if (buffer.readUInt32LE(i) === 0x06054b50) return i;
+  }
+  return -1;
+}
+
+function safeHeader(header: string): string | null {
+  const trimmed = header.trim();
+  if (!trimmed || UNSAFE_KEYS.has(trimmed)) return null;
+  return trimmed;
+}
+
+function sanitizeRow(row: unknown): SpreadsheetRow {
+  if (!row || typeof row !== "object" || Array.isArray(row)) return {};
+  const out: SpreadsheetRow = {};
+  for (const [key, value] of Object.entries(row as Record<string, unknown>)) {
+    const header = safeHeader(key);
+    if (header) out[header] = value;
+  }
+  return out;
+}
+
 export async function parseSpreadsheetRows(buffer: Buffer, filename: string): Promise<SpreadsheetRow[]> {
   const lower = filename.toLowerCase();
   if (lower.endsWith(".xlsx")) {
@@ -15,6 +84,7 @@ export async function parseSpreadsheetRows(buffer: Buffer, filename: string): Pr
 }
 
 async function parseXlsx(buffer: Buffer): Promise<SpreadsheetRow[]> {
+  assertSafeXlsxArchive(buffer);
   const workbook = new ExcelJS.Workbook();
   await workbook.xlsx.load(buffer as unknown as ArrayBuffer);
   const sheet = workbook.worksheets.find((ws) => ws.rowCount > 0) ?? workbook.worksheets[0];
@@ -23,7 +93,7 @@ async function parseXlsx(buffer: Buffer): Promise<SpreadsheetRow[]> {
   const headerRow = sheet.getRow(1);
   const headers: string[] = [];
   headerRow.eachCell({ includeEmpty: true }, (cell, col) => {
-    headers[col - 1] = String(cell.text ?? cell.value ?? "").trim();
+    headers[col - 1] = safeHeader(String(cell.text ?? cell.value ?? "")) ?? "";
   });
   if (headers.every((h) => !h)) {
     throw new Error("Excel sheet is missing a header row");
@@ -70,13 +140,13 @@ function parseJsonRows(buffer: Buffer): SpreadsheetRow[] {
   } catch (err) {
     throw new Error(`Invalid JSON: ${(err as Error).message}`);
   }
-  if (Array.isArray(json)) return json as SpreadsheetRow[];
+  if (Array.isArray(json)) return json.map((row) => sanitizeRow(row));
   if (json && typeof json === "object") {
     const obj = json as Record<string, unknown>;
-    if (Array.isArray(obj.rows)) return obj.rows as SpreadsheetRow[];
-    if (Array.isArray(obj.customers)) return obj.customers as SpreadsheetRow[];
-    if (Array.isArray(obj.data)) return obj.data as SpreadsheetRow[];
-    if (Array.isArray(obj.records)) return obj.records as SpreadsheetRow[];
+    if (Array.isArray(obj.rows)) return obj.rows.map((row) => sanitizeRow(row));
+    if (Array.isArray(obj.customers)) return obj.customers.map((row) => sanitizeRow(row));
+    if (Array.isArray(obj.data)) return obj.data.map((row) => sanitizeRow(row));
+    if (Array.isArray(obj.records)) return obj.records.map((row) => sanitizeRow(row));
   }
   throw new Error('JSON must be an array of objects, or an object with a "rows"/"customers"/"data" array.');
 }
@@ -93,7 +163,7 @@ function parseDelimited(buffer: Buffer, delimiter?: string): SpreadsheetRow[] {
     const firstFatal = result.errors.find((e) => e.type === "Delimiter" || e.type === "FieldMismatch");
     if (firstFatal) throw new Error(`CSV parse error: ${firstFatal.message}`);
   }
-  return (result.data ?? []).filter((row) => row && Object.values(row).some((v) => String(v ?? "").trim() !== ""));
+  return (result.data ?? []).map((row) => sanitizeRow(row)).filter((row) => Object.values(row).some((v) => String(v ?? "").trim() !== ""));
 }
 
 function stripBOM(s: string): string {
@@ -110,5 +180,5 @@ export function rowsToCsv(rows: SpreadsheetRow[]): string {
     const text = String(value ?? "");
     return /[",\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
   };
-  return [headers.join(","), ...rows.map((row) => headers.map((header) => escape(row[header])).join(","))].join("\n");
+  return [headers.map(escape).join(","), ...rows.map((row) => headers.map((header) => escape(row[header])).join(","))].join("\n");
 }

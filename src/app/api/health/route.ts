@@ -12,12 +12,10 @@ export async function GET() {
   let dbOk = false;
   let userCount: number | null = null;
   let leadCount: number | null = null;
-  let documentCount: number | null = null;
   let dbError: string | undefined;
   try {
     userCount = await prisma.user.count();
     leadCount = await prisma.lead.count();
-    documentCount = await prisma.document.count();
     dbOk = true;
   } catch (err) {
     dbError = (err as Error).message;
@@ -55,7 +53,7 @@ export async function GET() {
     warnings.push("DATABASE_URL is not a PostgreSQL connection string.");
   }
   if (!uploads.writable) {
-    warnings.push(`Upload storage is not writable: ${uploads.error ?? "unknown error"}. Mount /app/data.`);
+    warnings.push("Upload storage is not writable. Mount /app/data.");
   }
 
   const ready = dbOk && uploads.writable && databaseProvider === "postgresql";
@@ -73,10 +71,7 @@ export async function GET() {
       databaseProvider,
       userCount,
       leadCount,
-      documentCount,
       uploadsWritable: uploads.writable,
-      uploadFileCount: uploads.fileCount,
-      uploadBytes: uploads.bytes,
       sessionSecretSource: sessionSource,
       sessionSecretEnvSet: sessionEnvSet,
     },
