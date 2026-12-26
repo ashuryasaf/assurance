@@ -49,7 +49,7 @@ COPY --from=builder --chown=nextjs:nodejs /app/node_modules ./node_modules
 COPY --from=builder --chown=nextjs:nodejs /app/package.json ./package.json
 COPY --from=builder --chown=nextjs:nodejs /app/prisma ./prisma
 COPY --from=builder --chown=nextjs:nodejs /app/prisma.config.ts ./prisma.config.ts
-COPY --from=builder --chown=nextjs:nodejs /app/scripts ./scripts
+COPY --from=builder /app/scripts ./scripts
 COPY --from=builder --chown=nextjs:nodejs /app/src ./src
 COPY --from=builder --chown=nextjs:nodejs /app/next.config.ts ./next.config.ts
 COPY --from=builder --chown=nextjs:nodejs /app/tsconfig.json ./tsconfig.json
@@ -58,8 +58,11 @@ COPY --from=builder --chown=nextjs:nodejs /app/tsconfig.json ./tsconfig.json
 # at /app/data; on plain Docker pass `-v ashuri-data:/app/data`. The Docker
 # `VOLUME` directive is intentionally omitted because Railway rejects it.
 # Start as root so a newly mounted volume can be chowned, then drop to nextjs.
+# Keep startup scripts root-owned so the app user cannot rewrite the root entrypoint.
 RUN mkdir -p /app/data /app/data/uploads && chown -R nextjs:nodejs /app/data \
-  && chmod +x /app/scripts/docker-entrypoint.sh
+  && chown -R root:root /app/scripts \
+  && chmod 755 /app/scripts /app/scripts/docker-entrypoint.sh \
+  && chmod 644 /app/scripts/start.mjs /app/scripts/admin.ts
 
 EXPOSE 3000
 

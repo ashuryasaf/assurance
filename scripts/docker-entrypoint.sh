@@ -1,18 +1,34 @@
 #!/bin/sh
 set -e
 
-mkdir -p /app/data/uploads
-
 # Railway volumes mount as root. The app user cannot write until ownership is fixed.
-# Skip lost+found: it is owned by root and is not writable application data.
-if [ "$(id -u)" = "0" ]; then
-  chown nextjs:nodejs /app/data
-  for item in /app/data/* /app/data/.[!.]* /app/data/..?*; do
-    [ -e "$item" ] || continue
+# Never follow symlinks: a planted link under /app/data must not chown paths outside the volume.
+chown_nofollow() {
+  chown -h nextjs:nodejs "$1"
+}
+
+repair_data_tree() {
+  dir="$1"
+  for item in "$dir"/* "$dir"/.[!.]* "$dir"/..?*; do
+    [ -e "$item" ] || [ -L "$item" ] || continue
     [ "$(basename "$item")" = "lost+found" ] && continue
-    chown -R nextjs:nodejs "$item"
+    chown_nofollow "$item"
+    if [ -d "$item" ] && [ ! -L "$item" ]; then
+      repair_data_tree "$item"
+    fi
   done
-  exec su-exec nextjs node scripts/start.mjs
+}
+
+if [ "$(id -u)" = "0" ]; then
+  if [ -L /app/data ]; then
+    echo "[entrypoint] /app/data must be a real directory" >&2
+    exit 1
+  fi
+  mkdir -p /app/data/uploads
+  chown_nofollow /app/data
+  repair_data_tree /app/data
+  exec su-exec nextjs node /app/scripts/start.mjs
 fi
 
-exec node scripts/start.mjs
+mkdir -p /app/data/uploads
+exec node /app/scripts/start.mjs
