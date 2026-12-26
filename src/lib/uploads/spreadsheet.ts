@@ -3,9 +3,11 @@ import Papa from "papaparse";
 
 export type SpreadsheetRow = Record<string, unknown>;
 
-const MAX_XLSX_ENTRIES = 200;
-const MAX_XLSX_UNCOMPRESSED = 40 * 1024 * 1024;
-const MAX_XLSX_RATIO = 100;
+// Keep zip-bomb bounds high enough for ordinary Excel workbooks.
+// Document uploads may be 25 MB and imports 10 MB; XML commonly expands several times.
+const MAX_XLSX_ENTRIES = 2000;
+const MAX_XLSX_UNCOMPRESSED = 256 * 1024 * 1024;
+const MAX_XLSX_RATIO = 1000;
 const UNSAFE_KEYS = new Set(["__proto__", "prototype", "constructor"]);
 
 export function assertSafeXlsxArchive(buffer: Buffer): void {
