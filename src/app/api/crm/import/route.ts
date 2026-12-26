@@ -6,6 +6,9 @@ import { canModifyLead } from "@/lib/scope";
 import { CUSTOMER_TYPES, customerTypeFromSource } from "@/lib/crm/workflow";
 import { canAccessCustomerType } from "@/lib/crm/access";
 import { safeJSON } from "@/lib/json";
+import { assertCompleteUpload, assertTabularUpload } from "@/lib/uploads/inspect";
+
+export const maxDuration = 300;
 
 const MAX_SIZE = 10 * 1024 * 1024; // 10 MB
 const MAX_ROWS = 5000;
@@ -31,11 +34,14 @@ export async function GET() {
       orderBy: { createdAt: "desc" },
       take: 50,
     });
+    const reconciled = await Promise.all(imports.map((job) => reconcileImport(job)));
     return ok({
-      imports: imports.map((i) => ({
+      imports: reconciled.map((i) => ({
         id: i.id,
         fileName: i.fileName,
+        status: i.status,
         rowCount: i.rowCount,
+        processedCount: i.processedCount,
         createdCount: i.createdCount,
         updatedCount: i.updatedCount,
         errorCount: i.errorCount,
@@ -49,8 +55,17 @@ export async function GET() {
 }
 
 export async function POST(req: Request) {
+  let jobId: string | null = null;
+  let createdCount = 0;
+  let updatedCount = 0;
+  let errorCount = 0;
+  let processedCount = 0;
   try {
     const me = await requireRole("agent");
+    const contentLength = Number(req.headers.get("content-length") || "0");
+    if (Number.isFinite(contentLength) && contentLength > MAX_SIZE + 64 * 1024) {
+      return err(413, "File too large (max 10 MB)");
+    }
     const form = await req.formData();
     const file = form.get("file");
     const requestedCustomerTypeValue = form.get("customerType");
@@ -68,9 +83,16 @@ export async function POST(req: Request) {
     if (file.size > MAX_SIZE) return err(413, "File too large (max 10 MB)");
 
     const buffer = Buffer.from(await file.arrayBuffer());
+    try {
+      assertCompleteUpload(file.size, buffer);
+      assertTabularUpload(file.name || "upload.csv", buffer);
+    } catch (inspectErr) {
+      return err(400, (inspectErr as Error).message);
+    }
+
     let parsed: ParsedRow[];
     try {
-      parsed = parseCustomerFile(buffer, file.name || "upload");
+      parsed = await parseCustomerFile(buffer, file.name || "upload");
     } catch (parseErr) {
       return err(400, `Could not parse file: ${(parseErr as Error).message}`);
     }
@@ -83,17 +105,16 @@ export async function POST(req: Request) {
       data: {
         fileName: file.name || "upload",
         uploadedById: me.id,
+        status: "running",
         rowCount: parsed.length,
       },
     });
-
-    let createdCount = 0;
-    let updatedCount = 0;
-    let errorCount = 0;
+    jobId = job.id;
 
     for (const row of parsed) {
       if (row.error || !row.lead) {
         errorCount++;
+        processedCount++;
         await prisma.leadImportRow.create({
           data: {
             importId: job.id,
@@ -111,8 +132,6 @@ export async function POST(req: Request) {
       const idNumber = leadRow.idNumber;
       const source = leadRow.source ?? job.fileName;
       const inferredCustomerType = requestedCustomerType ?? leadRow.customerType ?? customerTypeFromSource(source);
-      // Imports never create appointments, so they can't establish the
-      // "scheduled" status, which is owned by the appointment flow.
       const importedStatus = leadRow.status === "scheduled" ? undefined : leadRow.status;
       const baseData = {
         firstName: leadRow.firstName,
@@ -126,7 +145,6 @@ export async function POST(req: Request) {
         gender: leadRow.gender,
         source,
         status: importedStatus,
-        // A lost lead is terminal and must not retain a future follow-up.
         nextFollowUpAt: importedStatus === "lost" ? null : undefined,
         notes: leadRow.notes,
       };
@@ -137,20 +155,20 @@ export async function POST(req: Request) {
           const existing = await tx.lead.findUnique({ where: { idNumber } });
 
           if (!canAccessCustomerType(me, inferredCustomerType)) {
-          await tx.leadImportRow.create({
-            data: {
-              importId: job.id,
-              rowIndex: row.rowIndex,
-              status: "error",
-              raw: JSON.stringify(row.raw),
-              error: "Agent is not allowed to import this CRM data type",
-              idNumber,
-            },
-          });
-          return { rowStatus: "error" as const };
-        }
+            await tx.leadImportRow.create({
+              data: {
+                importId: job.id,
+                rowIndex: row.rowIndex,
+                status: "error",
+                raw: JSON.stringify(row.raw),
+                error: "Agent is not allowed to import this CRM data type",
+                idNumber,
+              },
+            });
+            return { rowStatus: "error" as const };
+          }
 
-        if (existing && !canModifyLead(me, existing)) {
+          if (existing && !canModifyLead(me, existing)) {
             await tx.leadImportRow.create({
               data: {
                 importId: job.id,
@@ -197,8 +215,6 @@ export async function POST(req: Request) {
             rowStatus = "created";
           }
 
-          // A lost lead is terminal: cancel any future follow-up meetings so
-          // they don't linger on the agent calendar.
           if (importedStatus === "lost") {
             await tx.leadAppointment.updateMany({
               where: { leadId, status: "scheduled" },
@@ -206,7 +222,6 @@ export async function POST(req: Request) {
             });
           }
 
-          // Optional 1:N data attached to the same id.
           if (row.policy) {
             const policyNumber = row.policy.policyNumber ?? null;
             const existingPolicy = policyNumber
@@ -258,9 +273,6 @@ export async function POST(req: Request) {
                 where: { id: leadId },
                 data: {
                   nextFollowUpAt: scheduledAt,
-                  // Only let the appointment own the "scheduled" status when the
-                  // row didn't already declare an explicit pipeline stage; an
-                  // imported "qualified"/"customer" status must not be clobbered.
                   ...(importedStatus === undefined && { status: "scheduled" }),
                 },
               });
@@ -282,6 +294,7 @@ export async function POST(req: Request) {
         });
       } catch (rowError) {
         errorCount++;
+        processedCount++;
         await prisma.leadImportRow.create({
           data: {
             importId: job.id,
@@ -295,14 +308,22 @@ export async function POST(req: Request) {
         continue;
       }
 
+      processedCount++;
       if (result.rowStatus === "created") createdCount++;
       else if (result.rowStatus === "updated") updatedCount++;
       else errorCount++;
+
+      if (processedCount % 100 === 0) {
+        await prisma.customerImport.update({
+          where: { id: job.id },
+          data: { processedCount, createdCount, updatedCount, errorCount },
+        });
+      }
     }
 
     const finalised = await prisma.customerImport.update({
       where: { id: job.id },
-      data: { createdCount, updatedCount, errorCount },
+      data: { status: "completed", processedCount, createdCount, updatedCount, errorCount },
     });
 
     await prisma.activityLog.create({
@@ -319,7 +340,9 @@ export async function POST(req: Request) {
         import: {
           id: finalised.id,
           fileName: finalised.fileName,
+          status: finalised.status,
           rowCount: finalised.rowCount,
+          processedCount: finalised.processedCount,
           createdCount: finalised.createdCount,
           updatedCount: finalised.updatedCount,
           errorCount: finalised.errorCount,
@@ -333,8 +356,44 @@ export async function POST(req: Request) {
       { status: 201 },
     );
   } catch (error) {
+    if (jobId) {
+      await prisma.customerImport.update({
+        where: { id: jobId },
+        data: { status: "failed", processedCount, createdCount, updatedCount, errorCount },
+      }).catch(() => undefined);
+    }
     return handleError(error);
   }
+}
+
+async function reconcileImport<T extends {
+  id: string;
+  status: string;
+  rowCount: number;
+  processedCount: number;
+  createdCount: number;
+  updatedCount: number;
+  errorCount: number;
+}>(job: T): Promise<T> {
+  const stale = job.status === "running" || (job.createdCount + job.updatedCount + job.errorCount === 0 && job.rowCount > 0);
+  if (!stale) return job;
+  const grouped = await prisma.leadImportRow.groupBy({
+    by: ["status"],
+    where: { importId: job.id },
+    _count: { _all: true },
+  });
+  const counts = Object.fromEntries(grouped.map((row) => [row.status, row._count._all]));
+  const createdCount = counts.created ?? 0;
+  const updatedCount = counts.updated ?? 0;
+  const errorCount = counts.error ?? 0;
+  const processedCount = createdCount + updatedCount + errorCount + (counts.skipped ?? 0);
+  if (processedCount === 0) return job;
+  const status = processedCount >= job.rowCount ? "completed" : "failed";
+  const updated = await prisma.customerImport.update({
+    where: { id: job.id },
+    data: { status, processedCount, createdCount, updatedCount, errorCount },
+  });
+  return { ...job, ...updated };
 }
 
 function stripUndefined<T extends Record<string, unknown>>(obj: T): Partial<T> {

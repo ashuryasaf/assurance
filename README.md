@@ -1,6 +1,6 @@
 # אשורי סוכנות לביטוח — Ashuri Insurance Agency Portal
 
-A comprehensive Israeli insurance agency client portal built with Next.js 16, TypeScript, Tailwind CSS, Prisma, and SQLite.
+A comprehensive Israeli insurance agency client portal built with Next.js 16, TypeScript, Tailwind CSS, Prisma, and PostgreSQL.
 
 ## Features
 
@@ -23,7 +23,7 @@ A comprehensive Israeli insurance agency client portal built with Next.js 16, Ty
 - **Next.js 16** (App Router, Proxy file convention)
 - **TypeScript** + **React 19**
 - **Tailwind CSS v4**
-- **Prisma 7** ORM with **SQLite** (`@prisma/adapter-better-sqlite3`)
+- **Prisma 7** ORM with **PostgreSQL** (`@prisma/adapter-pg`)
 - **jose** for JWT session signing, **bcryptjs** for password hashing
 - **Zod** for request validation
 
@@ -43,10 +43,10 @@ Live Mislaka pulls require `MISLAKA_API_TOKEN`. Without it, import a JSON/CSV ex
 
 ## Database & migrations
 
-The persistent layer lives in `./data/app.db` (SQLite). Connection details are in `.env`:
+Structured records live in PostgreSQL. Uploaded files stay on disk under `./data/uploads`. Connection details are in `.env`:
 
 ```env
-DATABASE_URL="file:./data/app.db"
+DATABASE_URL="postgresql://assurance:assurance@127.0.0.1:5432/assurance"
 SESSION_SECRET="..."   # 32+ byte random string (openssl rand -base64 32)
 ```
 
@@ -66,7 +66,7 @@ Useful npm scripts:
 
 Run any of these inside the container (`railway run`, `docker exec`, or any
 shell where `node_modules` is installed). They talk directly to the same
-SQLite database the app uses, so they work even when the UI login is broken:
+PostgreSQL database the app uses, so they work even when the UI login is broken:
 
 | Script | What it does |
 |--------|--------------|
@@ -171,7 +171,7 @@ Server-side authorization lives in `src/lib/dal.ts` (`requireUser`, `requireRole
 
 ## File storage
 
-Uploaded documents and recordings are stored on disk under `./data/uploads/<random>/<filename>`. The path is recorded as `Document.storagePath` and is served back through `/api/documents/:id/file` after re-checking authorization. Mount `./data` on a persistent volume in production.
+Uploaded documents and recordings are stored on disk under `./data/uploads/<random>/<filename>`. The path is recorded as `Document.storagePath` and is served back through `/api/documents/:id/file` after re-checking authorization and SHA-256 integrity. Mount `./data` on a persistent volume in production. CRM, assessment, and regulatory imports accept CSV, JSON, TXT, TSV, and XLSX.
 
 ## Multi-language support
 
@@ -215,4 +215,4 @@ Railway Volume on the `/app/data` path.
 
 ### Railway / nixpacks
 
-`nixpacks.toml` calls `node scripts/start.mjs`, which runs `prisma migrate deploy` + `db:seed` (idempotent) before starting Next.js. Set `SESSION_SECRET` (and optionally `DATABASE_URL`) in the project's environment, then attach a **Railway Volume** mounted at `/app/data` so uploaded files and the SQLite DB survive deploys (do not use a Dockerfile `VOLUME` directive — Railway rejects it during build validation).
+`scripts/start.mjs` runs `prisma migrate deploy` + `db:seed` (idempotent) before starting Next.js. Set `SESSION_SECRET` and `DATABASE_URL` from the Railway Postgres service, then attach a **Railway Volume** mounted at `/app/data` so uploaded files survive deploys (do not use a Dockerfile `VOLUME` directive — Railway rejects it during build validation).

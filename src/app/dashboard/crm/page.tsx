@@ -82,6 +82,8 @@ type ImportRecord = {
   createdCount: number;
   updatedCount: number;
   errorCount: number;
+  status?: string;
+  processedCount?: number;
   createdAt: string;
 };
 
@@ -234,9 +236,9 @@ export default function CrmPage() {
           }}
         >
           <div style={{ fontSize: '36px', marginBottom: '6px' }}>📥</div>
-          <div style={{ fontWeight: '700', color: '#1e3a6e' }}>בחר / גרור קובץ CSV או JSON</div>
-          <div style={{ fontSize: '12px', color: '#6b7a9a', marginTop: '4px' }}>עד 10MB / 5,000 שורות</div>
-          <input ref={fileInputRef} type="file" accept=".csv,.json,text/csv,application/json" style={{ display: 'none' }}
+          <div style={{ fontWeight: '700', color: '#1e3a6e' }}>בחר / גרור קובץ CSV, JSON או Excel</div>
+          <div style={{ fontSize: '12px', color: '#6b7a9a', marginTop: '4px' }}>עד 10MB / 5,000 שורות · ת.ז חייבת לעבור ספרת ביקורת</div>
+          <input ref={fileInputRef} type="file" accept=".csv,.json,.xlsx,.tsv,text/csv,application/json,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" style={{ display: 'none' }}
             onChange={e => void handleUpload(e.target.files)} />
         </div>
         <div style={{ display: 'flex', gap: '10px', marginTop: '12px', alignItems: 'center', flexWrap: 'wrap' }}>
@@ -333,6 +335,7 @@ export default function CrmPage() {
               <span style={{ color: '#1a8c5a' }}>נוצרו: <strong>{imp.createdCount}</strong></span>
               <span style={{ color: '#c9a227' }}>עודכנו: <strong>{imp.updatedCount}</strong></span>
               {imp.errorCount > 0 && <span style={{ color: '#c62828' }}>שגיאות: <strong>{imp.errorCount}</strong></span>}
+              {imp.status && imp.status !== 'completed' && <span style={{ color: '#c62828' }}>סטטוס: <strong>{imp.status}</strong></span>}
             </div>
           </div>
         ))}

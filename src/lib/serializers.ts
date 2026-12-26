@@ -190,6 +190,7 @@ export function serializeBank(b: DBBank): ApiBankConnection {
 type DBRecording = {
   id: string;
   type: string;
+  mimeType?: string;
   duration: number;
   storagePath: string | null;
   transcription: string | null;

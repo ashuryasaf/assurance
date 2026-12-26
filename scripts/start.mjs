@@ -43,17 +43,20 @@ async function preflight() {
     );
   }
 
-  if (!process.env.DATABASE_URL) {
-    // Set a sensible default so prisma.config.ts can resolve env() during
-    // migrate / generate / seed without the operator having to configure it.
-    process.env.DATABASE_URL = "file:./data/app.db";
-    notes.push("DATABASE_URL was not set; defaulted to file:./data/app.db");
+  const databaseUrl = process.env.DATABASE_URL || "";
+  if (!databaseUrl) {
+    issues.push("DATABASE_URL is not set. Attach Railway Postgres and set DATABASE_URL to its connection string.");
+  } else if (databaseUrl.startsWith("file:")) {
+    issues.push("DATABASE_URL points at SQLite. This service now requires PostgreSQL.");
+  } else if (!/^postgres(ql)?:\/\//i.test(databaseUrl)) {
+    issues.push("DATABASE_URL must be a postgres:// or postgresql:// URL.");
   }
 
-  // Verify the data dir is writable; SQLite + uploads need it.
+  // Verify the data dir is writable; uploads and the session fallback need it.
   const dataDir = process.env.DATA_DIR || path.resolve(root, "data");
   try {
     fs.mkdirSync(dataDir, { recursive: true });
+    fs.mkdirSync(path.join(dataDir, "uploads"), { recursive: true });
     const probe = path.join(dataDir, ".write-test");
     fs.writeFileSync(probe, "ok");
     fs.unlinkSync(probe);
@@ -63,11 +66,12 @@ async function preflight() {
     );
   }
 
+  const redactedDb = databaseUrl.replace(/:\/\/([^:]+):([^@]+)@/, "://$1:***@");
   banner([
     "Assurance — production startup",
     `data dir : ${dataDir}`,
     `session  : ${process.env.SESSION_SECRET ? "from env" : "auto-generated (persisted to data dir)"}`,
-    `database : ${process.env.DATABASE_URL || "file:./data/app.db (default)"}`,
+    `database : ${redactedDb || "(unset)"}`,
     ...(notes.length ? ["", "notes:", ...notes.map((n) => `  • ${n}`)] : []),
     ...(issues.length ? ["", "blocking issues:", ...issues.map((i) => `  ✗ ${i}`)] : []),
   ]);
@@ -85,7 +89,8 @@ async function main() {
     console.log("[start] applying pending Prisma migrations ...");
     await run("npx", ["prisma", "migrate", "deploy"]);
   } catch (err) {
-    console.warn("[start] migrate deploy failed:", err.message);
+    console.error("[start] migrate deploy failed:", err.message);
+    process.exit(1);
   }
 
   if (!process.env.SKIP_SEED) {

@@ -83,7 +83,7 @@ export default function DocumentsPage() {
         <div style={{ fontSize: '17px', fontWeight: '700', color: '#1e3a6e', marginBottom: '6px' }}>{t('dragDrop')}</div>
         <div style={{ color: '#6b7a9a', fontSize: '14px', marginBottom: '4px' }}>{t('orBrowse')}</div>
         <div style={{ color: '#6b7a9a', fontSize: '12px' }}>{t('supportedFormats')}</div>
-        <input ref={fileInputRef} type="file" multiple accept=".pdf,.xlsx,.xls,.csv,.zip,.jpg,.jpeg,.png,.doc,.docx,.txt" style={{ display: 'none' }}
+        <input ref={fileInputRef} type="file" multiple accept=".pdf,.xlsx,.xls,.csv,.zip,.jpg,.jpeg,.png,.gif,.webp,.doc,.docx,.txt" style={{ display: 'none' }}
           onChange={e => void handleUpload(e.target.files)} />
         {uploading.length > 0 && (
           <div style={{ marginTop: '12px', color: '#856404', fontWeight: 600 }}>

@@ -1,7 +1,5 @@
 import "dotenv/config";
-import path from "node:path";
-import { PrismaBetterSqlite3 } from "@prisma/adapter-better-sqlite3";
-import { PrismaClient } from "../src/generated/prisma/client";
+import { createPrismaClient } from "../src/lib/db-client";
 import { INSTITUTION_CATALOG } from "../src/lib/institutions/catalog";
 import { isValidIsraeliId, normaliseIsraeliId } from "../src/lib/identity/israeli-id";
 import { bootstrapRoleAccounts } from "../src/lib/auth/bootstrap-users";
@@ -32,21 +30,7 @@ const DEMO_IDS = {
   leads: ["111222333", "987654321", "555555555"],
 };
 
-function resolveSqliteUrl(): string {
-  const url = process.env.DATABASE_URL;
-  if (url && url.startsWith("file:")) {
-    const rest = url.slice("file:".length);
-    if (rest.startsWith("/") || rest.startsWith("./") || rest.startsWith("../")) {
-      const abs = path.resolve(process.cwd(), rest.replace(/^\.\//, ""));
-      return `file:${abs}`;
-    }
-    return url;
-  }
-  return `file:${path.resolve(process.cwd(), "data/app.db")}`;
-}
-
-const adapter = new PrismaBetterSqlite3({ url: resolveSqliteUrl() });
-const prisma = new PrismaClient({ adapter });
+const prisma = createPrismaClient();
 
 async function purgeDemoData() {
   // Only leftover mock rows from the original seed (ids 1-5). Recreated
