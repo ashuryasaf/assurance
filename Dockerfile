@@ -1,5 +1,5 @@
 FROM node:20-alpine AS base
-RUN apk add --no-cache libc6-compat python3 make g++ openssl
+RUN apk add --no-cache libc6-compat python3 make g++ openssl su-exec
 
 # ---- Dependencies ----
 FROM base AS deps
@@ -50,16 +50,17 @@ COPY --from=builder --chown=nextjs:nodejs /app/package.json ./package.json
 COPY --from=builder --chown=nextjs:nodejs /app/prisma ./prisma
 COPY --from=builder --chown=nextjs:nodejs /app/prisma.config.ts ./prisma.config.ts
 COPY --from=builder --chown=nextjs:nodejs /app/scripts ./scripts
-COPY --from=builder --chown=nextjs:nodejs /app/src/generated ./src/generated
+COPY --from=builder --chown=nextjs:nodejs /app/src ./src
 COPY --from=builder --chown=nextjs:nodejs /app/next.config.ts ./next.config.ts
 COPY --from=builder --chown=nextjs:nodejs /app/tsconfig.json ./tsconfig.json
 
 # Runtime data dir (SQLite DB + uploads). On Railway attach a Railway Volume
 # at /app/data; on plain Docker pass `-v ashuri-data:/app/data`. The Docker
 # `VOLUME` directive is intentionally omitted because Railway rejects it.
-RUN mkdir -p /app/data /app/data/uploads && chown -R nextjs:nodejs /app/data
+# Start as root so a newly mounted volume can be chowned, then drop to nextjs.
+RUN mkdir -p /app/data /app/data/uploads && chown -R nextjs:nodejs /app/data \
+  && chmod +x /app/scripts/docker-entrypoint.sh
 
-USER nextjs
 EXPOSE 3000
 
-CMD ["node", "scripts/start.mjs"]
+CMD ["/app/scripts/docker-entrypoint.sh"]
