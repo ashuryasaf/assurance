@@ -42,12 +42,12 @@ export function assertSafeXlsxArchive(buffer: Buffer): void {
     if (compressed === 0xffffffff || uncompressed === 0xffffffff || localOffset === 0xffffffff) {
       throw new Error("Excel file uses an unsupported ZIP64 layout");
     }
-    const actualUncompressed = inflateXlsxEntry(buffer, localOffset, method, compressed, MAX_XLSX_UNCOMPRESSED - uncompressedTotal);
-    uncompressedTotal += actualUncompressed;
+    const inflated = inflateXlsxEntry(buffer, localOffset, method, compressed, MAX_XLSX_UNCOMPRESSED - uncompressedTotal);
+    uncompressedTotal += inflated.uncompressed;
     if (uncompressedTotal > MAX_XLSX_UNCOMPRESSED) {
       throw new Error("Excel file expands beyond the allowed size");
     }
-    if (compressed > 0 && actualUncompressed / compressed > MAX_XLSX_RATIO) {
+    if (inflated.compressed > 0 && inflated.uncompressed / inflated.compressed > MAX_XLSX_RATIO) {
       throw new Error("Excel file compression ratio is too high");
     }
     offset += 46 + nameLen + extraLen + commentLen;
@@ -60,7 +60,7 @@ function inflateXlsxEntry(
   method: number,
   compressed: number,
   remaining: number,
-): number {
+): { uncompressed: number; compressed: number } {
   if (remaining < 0) throw new Error("Excel file expands beyond the allowed size");
   if (localOffset + 30 > buffer.length || buffer.readUInt32LE(localOffset) !== 0x04034b50) {
     throw new Error("Excel file is truncated or corrupt");
@@ -75,15 +75,27 @@ function inflateXlsxEntry(
   const payload = buffer.subarray(dataStart, dataEnd);
   if (method === 0) {
     if (payload.length > remaining) throw new Error("Excel file expands beyond the allowed size");
-    return payload.length;
+    return { uncompressed: payload.length, compressed: payload.length };
   }
   if (method !== 8) throw new Error("Excel file uses an unsupported compression method");
   try {
-    const inflated = inflateRawSync(payload, { maxOutputLength: Math.max(remaining, 1) });
-    if (inflated.length > remaining) throw new Error("Excel file expands beyond the allowed size");
-    return inflated.length;
+    // `info` reports how many compressed bytes the deflate stream actually consumed.
+    // Declared ZIP sizes can be padded, and inflateRawSync ignores trailing bytes.
+    const inflated = inflateRawSync(payload, {
+      maxOutputLength: Math.max(remaining, 1),
+      info: true,
+    }) as unknown as { buffer: Buffer; engine: { bytesWritten: number } };
+    if (inflated.buffer.length > remaining) throw new Error("Excel file expands beyond the allowed size");
+    const consumed = inflated.engine.bytesWritten;
+    if (consumed <= 0 || consumed !== payload.length) {
+      throw new Error("Excel file is truncated or corrupt");
+    }
+    return { uncompressed: inflated.buffer.length, compressed: consumed };
   } catch (err) {
-    if (err instanceof Error && err.message === "Excel file expands beyond the allowed size") throw err;
+    if (err instanceof Error && (
+      err.message === "Excel file expands beyond the allowed size" ||
+      err.message === "Excel file is truncated or corrupt"
+    )) throw err;
     const code = (err as NodeJS.ErrnoException).code;
     if (code === "ERR_BUFFER_TOO_LARGE") {
       throw new Error("Excel file expands beyond the allowed size");
