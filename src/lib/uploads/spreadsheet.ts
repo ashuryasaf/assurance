@@ -390,7 +390,7 @@ function excelColumnIndex(value: string | undefined): number {
   return parsed;
 }
 
-function xmlInnerText(text: string, start: number, tagName: string): string {
+function xmlInnerText(text: string, start: number, tagName: string): { text: string; closed: boolean } {
   const close = localXmlName(tagName);
   let index = start;
   let depth = 1;
@@ -431,7 +431,7 @@ function xmlInnerText(text: string, start: number, tagName: string): string {
     }
     index = tagEnd + 1;
   }
-  return out;
+  return { text: out, closed: depth === 0 };
 }
 
 function* xmlTags(text: string): Generator<{ name: string; attrs: string; text: string; contentStart: number; selfClosing: boolean }> {
@@ -545,7 +545,14 @@ function assertSafeXlsxXml(xml: Buffer): number {
       }
     }
     if (tag === "definedname") {
-      const formula = match.selfClosing ? "" : xmlInnerText(text, match.contentStart, match.name);
+      let formula = "";
+      if (!match.selfClosing) {
+        const extracted = xmlInnerText(text, match.contentStart, match.name);
+        if (!extracted.closed) {
+          throw new Error("Excel file contains unsupported markup");
+        }
+        formula = extracted.text;
+      }
       expandedCells += definedNameCellCount(formula);
     }
     if (expandedCells > MAX_XLSX_EXPANDED_CELLS) {
