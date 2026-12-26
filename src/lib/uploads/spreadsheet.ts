@@ -194,14 +194,80 @@ function columnLettersToIndex(letters: string): number {
   return col;
 }
 
-function parseA1Token(token: string): { col: number; row: number } {
-  const match = /^\$?([A-Za-z]{1,3})\$?([0-9]+)$/.exec(token.trim());
-  if (!match) throw new Error("Excel file contains unsupported markup");
-  const row = Number.parseInt(match[2], 10);
+type RangeEndpoint = { col: number | null; row: number | null };
+
+function parseRowNumber(value: string): number {
+  const row = Number.parseInt(value, 10);
   if (!Number.isSafeInteger(row) || row < 1 || row > MAX_XLSX_ROWS) {
     throw new Error("Excel file contains unsupported markup");
   }
-  return { col: columnLettersToIndex(match[1]), row };
+  return row;
+}
+
+function parseRangeEndpoint(token: string): RangeEndpoint {
+  const trimmed = token.trim();
+  const cell = /^\$?([A-Za-z]{1,3})\$?([0-9]+)$/.exec(trimmed);
+  if (cell) {
+    return { col: columnLettersToIndex(cell[1]), row: parseRowNumber(cell[2]) };
+  }
+  const column = /^\$?([A-Za-z]{1,3})$/.exec(trimmed);
+  if (column) return { col: columnLettersToIndex(column[1]), row: null };
+  const row = /^\$?([0-9]+)$/.exec(trimmed);
+  if (row) return { col: null, row: parseRowNumber(row[1]) };
+  throw new Error("Excel file contains unsupported markup");
+}
+
+function rangeSpan(start: RangeEndpoint, end: RangeEndpoint): number {
+  const startCol = start.col;
+  const endCol = end.col;
+  const startRow = start.row;
+  const endRow = end.row;
+  let rows: number;
+  let cols: number;
+  if (startCol != null && startRow != null && endCol != null && endRow != null) {
+    rows = Math.abs(endRow - startRow) + 1;
+    cols = Math.abs(endCol - startCol) + 1;
+  } else if (startCol != null && startRow == null && endCol != null && endRow == null) {
+    // ExcelJS Range collapses whole-column refs instead of walking every row.
+    rows = 1;
+    cols = Math.abs(endCol - startCol) + 1;
+  } else if (startCol == null && startRow != null && endCol == null && endRow != null) {
+    // ExcelJS Range walks whole-row refs across the first column only.
+    rows = Math.abs(endRow - startRow) + 1;
+    cols = 1;
+  } else {
+    throw new Error("Excel file contains unsupported markup");
+  }
+  const cells = rows * cols;
+  if (!Number.isSafeInteger(cells) || cells > MAX_XLSX_EXPANDED_CELLS) {
+    throw new Error("Excel file contains unsupported markup");
+  }
+  return cells;
+}
+
+function assertRangeSyntax(value: string): void {
+  const { sheetName, ref } = splitSheetRef(value);
+  if (isUnsafeKey(sheetName)) {
+    throw new Error("Excel file contains unsupported markup");
+  }
+  const token = ref.replace(/\$/g, "").trim();
+  if (!token || token.startsWith("#")) return;
+  const parts = token.split(":");
+  if (parts.length > 2) throw new Error("Excel file contains unsupported markup");
+  const start = parseRangeEndpoint(parts[0] ?? "");
+  const end = parts.length === 2 ? parseRangeEndpoint(parts[1] ?? "") : start;
+  if (parts.length === 1) {
+    if (start.col == null || start.row == null) {
+      throw new Error("Excel file contains unsupported markup");
+    }
+    return;
+  }
+  const bothCells = start.col != null && start.row != null && end.col != null && end.row != null;
+  const bothCols = start.col != null && start.row == null && end.col != null && end.row == null;
+  const bothRows = start.col == null && start.row != null && end.col == null && end.row != null;
+  if (!bothCells && !bothCols && !bothRows) {
+    throw new Error("Excel file contains unsupported markup");
+  }
 }
 
 function unquoteSheetName(value: string): string {
@@ -251,15 +317,14 @@ function rangeCellCount(value: string): number {
   if (!token || token.startsWith("#")) return 0;
   const parts = token.split(":");
   if (parts.length > 2) throw new Error("Excel file contains unsupported markup");
-  const start = parseA1Token(parts[0] ?? "");
-  const end = parts.length === 2 ? parseA1Token(parts[1] ?? "") : start;
-  const rows = Math.abs(end.row - start.row) + 1;
-  const cols = Math.abs(end.col - start.col) + 1;
-  const cells = rows * cols;
-  if (!Number.isSafeInteger(cells) || cells > MAX_XLSX_EXPANDED_CELLS) {
-    throw new Error("Excel file contains unsupported markup");
+  const start = parseRangeEndpoint(parts[0] ?? "");
+  if (parts.length === 1) {
+    if (start.col == null || start.row == null) {
+      throw new Error("Excel file contains unsupported markup");
+    }
+    return 1;
   }
-  return cells;
+  return rangeSpan(start, parseRangeEndpoint(parts[1] ?? ""));
 }
 
 function rangeListCellCount(value: string): number {
@@ -277,23 +342,14 @@ function rangeListCellCount(value: string): number {
 function assertRangeListBounds(value: string): void {
   for (const part of decodeXmlEntities(value).split(/[\s,]+/)) {
     if (!part) continue;
-    const { sheetName, ref } = splitSheetRef(part);
-    if (isUnsafeKey(sheetName)) {
-      throw new Error("Excel file contains unsupported markup");
-    }
-    const token = ref.replace(/\$/g, "").trim();
-    if (!token || token.startsWith("#")) continue;
-    const ends = token.split(":");
-    if (ends.length > 2) throw new Error("Excel file contains unsupported markup");
-    parseA1Token(ends[0] ?? "");
-    if (ends.length === 2) parseA1Token(ends[1] ?? "");
+    assertRangeSyntax(part);
   }
 }
 
 function definedNameCellCount(formula: string): number {
   const text = decodeXmlEntities(formula);
   let cells = 0;
-  const refs = text.match(/(?:'(?:[^']|'')+'|[^'!,\s]+)!\$?[A-Za-z]{1,3}\$?[0-9]+(?::\$?[A-Za-z]{1,3}\$?[0-9]+)?|\$?[A-Za-z]{1,3}\$?[0-9]+:\$?[A-Za-z]{1,3}\$?[0-9]+|\$[A-Za-z]{1,3}\$[0-9]+/g) ?? [];
+  const refs = text.match(/(?:(?:'(?:[^']|'')+'|[^'!,\s()]+)!)?(?:\$?[A-Za-z]{1,3}\$?[0-9]+(?::\$?[A-Za-z]{1,3}\$?[0-9]+)?|\$?[A-Za-z]{1,3}:\$?[A-Za-z]{1,3}|\$?[1-9][0-9]*:\$?[1-9][0-9]*|\$[A-Za-z]{1,3}\$[0-9]+)/g) ?? [];
   for (const ref of refs) {
     cells += rangeCellCount(ref);
     if (cells > MAX_XLSX_EXPANDED_CELLS) {
@@ -332,7 +388,51 @@ function excelColumnIndex(value: string | undefined): number {
   return parsed;
 }
 
-function* xmlTags(text: string): Generator<{ name: string; attrs: string; text: string }> {
+function xmlInnerText(text: string, start: number, tagName: string): string {
+  const close = localXmlName(tagName);
+  let index = start;
+  let depth = 1;
+  let out = "";
+  while (index < text.length && depth > 0) {
+    const lt = text.indexOf("<", index);
+    if (lt < 0) {
+      out += decodeXmlEntities(text.slice(index));
+      break;
+    }
+    out += decodeXmlEntities(text.slice(index, lt));
+    if (text.startsWith("<!--", lt)) {
+      const end = text.indexOf("-->", lt + 4);
+      index = end < 0 ? text.length : end + 3;
+      continue;
+    }
+    if (text.startsWith("<![CDATA[", lt)) {
+      const end = text.indexOf("]]>", lt + 9);
+      if (end < 0) {
+        out += text.slice(lt + 9);
+        break;
+      }
+      out += text.slice(lt + 9, end);
+      index = end + 3;
+      continue;
+    }
+    const tagEnd = findTagEnd(text, lt + 1);
+    if (tagEnd < 0) break;
+    const raw = text.slice(lt + 1, tagEnd);
+    const nameMatch = /^\/?([A-Za-z_][\w:.-]*)/.exec(raw);
+    if (nameMatch && raw[0] !== "!" && raw[0] !== "?") {
+      const local = localXmlName(nameMatch[1]);
+      if (raw.startsWith("/")) {
+        if (local === close) depth -= 1;
+      } else if (!/\/\s*$/.test(raw) && local === close) {
+        depth += 1;
+      }
+    }
+    index = tagEnd + 1;
+  }
+  return out;
+}
+
+function* xmlTags(text: string): Generator<{ name: string; attrs: string; text: string; contentStart: number; selfClosing: boolean }> {
   let index = 0;
   while (index < text.length) {
     const start = text.indexOf("<", index);
@@ -361,7 +461,7 @@ function* xmlTags(text: string): Generator<{ name: string; attrs: string; text: 
     if (nameMatch) {
       const nextLt = text.indexOf("<", end + 1);
       const inner = selfClosing ? "" : text.slice(end + 1, nextLt < 0 ? text.length : nextLt);
-      yield { name: nameMatch[1], attrs: nameMatch[2] ?? "", text: inner };
+      yield { name: nameMatch[1], attrs: nameMatch[2] ?? "", text: inner, contentStart: end + 1, selfClosing };
     }
     index = end + 1;
   }
@@ -437,7 +537,8 @@ function assertSafeXlsxXml(xml: Buffer): number {
       }
     }
     if (tag === "definedname") {
-      expandedCells += definedNameCellCount(match.text);
+      const formula = match.selfClosing ? "" : xmlInnerText(text, match.contentStart, match.name);
+      expandedCells += definedNameCellCount(formula);
     }
     if (expandedCells > MAX_XLSX_EXPANDED_CELLS) {
       throw new Error("Excel file contains unsupported markup");
