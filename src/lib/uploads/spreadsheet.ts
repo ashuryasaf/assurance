@@ -1,3 +1,4 @@
+import { inflateRawSync } from "node:zlib";
 import ExcelJS from "exceljs";
 import Papa from "papaparse";
 
@@ -30,23 +31,64 @@ export function assertSafeXlsxArchive(buffer: Buffer): void {
       throw new Error("Excel file is truncated or corrupt");
     }
     const flags = buffer.readUInt16LE(offset + 8);
+    const method = buffer.readUInt16LE(offset + 10);
     const compressed = buffer.readUInt32LE(offset + 20);
     const uncompressed = buffer.readUInt32LE(offset + 24);
     const nameLen = buffer.readUInt16LE(offset + 28);
     const extraLen = buffer.readUInt16LE(offset + 30);
     const commentLen = buffer.readUInt16LE(offset + 32);
+    const localOffset = buffer.readUInt32LE(offset + 42);
     if (flags & 0x1) throw new Error("Encrypted Excel files are not supported");
-    if (uncompressed > MAX_XLSX_UNCOMPRESSED) {
-      throw new Error("Excel file expands beyond the allowed size");
+    if (compressed === 0xffffffff || uncompressed === 0xffffffff || localOffset === 0xffffffff) {
+      throw new Error("Excel file uses an unsupported ZIP64 layout");
     }
-    uncompressedTotal += uncompressed;
+    const actualUncompressed = inflateXlsxEntry(buffer, localOffset, method, compressed, MAX_XLSX_UNCOMPRESSED - uncompressedTotal);
+    uncompressedTotal += actualUncompressed;
     if (uncompressedTotal > MAX_XLSX_UNCOMPRESSED) {
       throw new Error("Excel file expands beyond the allowed size");
     }
-    if (compressed > 0 && uncompressed / compressed > MAX_XLSX_RATIO) {
+    if (compressed > 0 && actualUncompressed / compressed > MAX_XLSX_RATIO) {
       throw new Error("Excel file compression ratio is too high");
     }
     offset += 46 + nameLen + extraLen + commentLen;
+  }
+}
+
+function inflateXlsxEntry(
+  buffer: Buffer,
+  localOffset: number,
+  method: number,
+  compressed: number,
+  remaining: number,
+): number {
+  if (remaining < 0) throw new Error("Excel file expands beyond the allowed size");
+  if (localOffset + 30 > buffer.length || buffer.readUInt32LE(localOffset) !== 0x04034b50) {
+    throw new Error("Excel file is truncated or corrupt");
+  }
+  const localMethod = buffer.readUInt16LE(localOffset + 8);
+  if (localMethod !== method) throw new Error("Excel file is truncated or corrupt");
+  const nameLen = buffer.readUInt16LE(localOffset + 26);
+  const extraLen = buffer.readUInt16LE(localOffset + 28);
+  const dataStart = localOffset + 30 + nameLen + extraLen;
+  const dataEnd = dataStart + compressed;
+  if (dataEnd > buffer.length) throw new Error("Excel file is truncated or corrupt");
+  const payload = buffer.subarray(dataStart, dataEnd);
+  if (method === 0) {
+    if (payload.length > remaining) throw new Error("Excel file expands beyond the allowed size");
+    return payload.length;
+  }
+  if (method !== 8) throw new Error("Excel file uses an unsupported compression method");
+  try {
+    const inflated = inflateRawSync(payload, { maxOutputLength: Math.max(remaining, 1) });
+    if (inflated.length > remaining) throw new Error("Excel file expands beyond the allowed size");
+    return inflated.length;
+  } catch (err) {
+    if (err instanceof Error && err.message === "Excel file expands beyond the allowed size") throw err;
+    const code = (err as NodeJS.ErrnoException).code;
+    if (code === "ERR_BUFFER_TOO_LARGE") {
+      throw new Error("Excel file expands beyond the allowed size");
+    }
+    throw new Error("Excel file is truncated or corrupt");
   }
 }
 
