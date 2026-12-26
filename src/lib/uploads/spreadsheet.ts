@@ -9,7 +9,14 @@ export type SpreadsheetRow = Record<string, unknown>;
 const MAX_XLSX_ENTRIES = 2000;
 const MAX_XLSX_UNCOMPRESSED = 256 * 1024 * 1024;
 const MAX_XLSX_RATIO = 1000;
+const MAX_XLSX_COLUMNS = 16384;
+const MAX_XLSX_ROWS = 1_048_576;
 const UNSAFE_KEYS = new Set(["__proto__", "prototype", "constructor"]);
+const UNSAFE_XML_ID = /\bid\s*=\s*(?:["'](?:__proto__|prototype|constructor)["']|(?:__proto__|prototype|constructor)\b)/i;
+const COL_TAG = /<col\b([^>]*)\/?>/gi;
+const COL_MIN = /\bmin\s*=\s*["']?(\d+)/i;
+const COL_MAX = /\bmax\s*=\s*["']?(\d+)/i;
+const ROW_TAG = /<row\b/gi;
 
 export function assertSafeXlsxArchive(buffer: Buffer): void {
   const eocd = findEndOfCentralDirectory(buffer);
@@ -20,14 +27,19 @@ export function assertSafeXlsxArchive(buffer: Buffer): void {
   if (entryCount === 0 || entryCount > MAX_XLSX_ENTRIES) {
     throw new Error("Excel file has an unsupported number of internal files");
   }
-  if (centralOffset + centralSize > buffer.length) {
+  if (centralSize === 0xffffffff || centralOffset === 0xffffffff) {
+    throw new Error("Excel file uses an unsupported ZIP64 layout");
+  }
+  const centralEnd = centralOffset + centralSize;
+  if (centralEnd > buffer.length) {
     throw new Error("Excel file is truncated or corrupt");
   }
 
   let offset = centralOffset;
+  let actualCount = 0;
   let uncompressedTotal = 0;
-  for (let i = 0; i < entryCount; i++) {
-    if (offset + 46 > buffer.length || buffer.readUInt32LE(offset) !== 0x02014b50) {
+  while (offset < centralEnd) {
+    if (offset + 46 > centralEnd || buffer.readUInt32LE(offset) !== 0x02014b50) {
       throw new Error("Excel file is truncated or corrupt");
     }
     const flags = buffer.readUInt16LE(offset + 8);
@@ -38,9 +50,15 @@ export function assertSafeXlsxArchive(buffer: Buffer): void {
     const extraLen = buffer.readUInt16LE(offset + 30);
     const commentLen = buffer.readUInt16LE(offset + 32);
     const localOffset = buffer.readUInt32LE(offset + 42);
+    const recordEnd = offset + 46 + nameLen + extraLen + commentLen;
+    if (recordEnd > centralEnd) throw new Error("Excel file is truncated or corrupt");
     if (flags & 0x1) throw new Error("Encrypted Excel files are not supported");
     if (compressed === 0xffffffff || uncompressed === 0xffffffff || localOffset === 0xffffffff) {
       throw new Error("Excel file uses an unsupported ZIP64 layout");
+    }
+    actualCount += 1;
+    if (actualCount > MAX_XLSX_ENTRIES) {
+      throw new Error("Excel file has an unsupported number of internal files");
     }
     const inflated = inflateXlsxEntry(buffer, localOffset, method, compressed, MAX_XLSX_UNCOMPRESSED - uncompressedTotal);
     uncompressedTotal += inflated.uncompressed;
@@ -50,7 +68,12 @@ export function assertSafeXlsxArchive(buffer: Buffer): void {
     if (inflated.compressed > 0 && inflated.uncompressed / inflated.compressed > MAX_XLSX_RATIO) {
       throw new Error("Excel file compression ratio is too high");
     }
-    offset += 46 + nameLen + extraLen + commentLen;
+    const name = buffer.subarray(offset + 46, offset + 46 + nameLen).toString("utf8");
+    if (name.toLowerCase().endsWith(".xml")) assertSafeXlsxXml(inflated.data);
+    offset = recordEnd;
+  }
+  if (actualCount !== entryCount || offset !== centralEnd) {
+    throw new Error("Excel file is truncated or corrupt");
   }
 }
 
@@ -60,7 +83,7 @@ function inflateXlsxEntry(
   method: number,
   compressed: number,
   remaining: number,
-): { uncompressed: number; compressed: number } {
+): { uncompressed: number; compressed: number; data: Buffer } {
   if (remaining < 0) throw new Error("Excel file expands beyond the allowed size");
   if (localOffset + 30 > buffer.length || buffer.readUInt32LE(localOffset) !== 0x04034b50) {
     throw new Error("Excel file is truncated or corrupt");
@@ -75,7 +98,7 @@ function inflateXlsxEntry(
   const payload = buffer.subarray(dataStart, dataEnd);
   if (method === 0) {
     if (payload.length > remaining) throw new Error("Excel file expands beyond the allowed size");
-    return { uncompressed: payload.length, compressed: payload.length };
+    return { uncompressed: payload.length, compressed: payload.length, data: payload };
   }
   if (method !== 8) throw new Error("Excel file uses an unsupported compression method");
   try {
@@ -90,7 +113,7 @@ function inflateXlsxEntry(
     if (consumed <= 0 || consumed !== payload.length) {
       throw new Error("Excel file is truncated or corrupt");
     }
-    return { uncompressed: inflated.buffer.length, compressed: consumed };
+    return { uncompressed: inflated.buffer.length, compressed: consumed, data: inflated.buffer };
   } catch (err) {
     if (err instanceof Error && (
       err.message === "Excel file expands beyond the allowed size" ||
@@ -101,6 +124,33 @@ function inflateXlsxEntry(
       throw new Error("Excel file expands beyond the allowed size");
     }
     throw new Error("Excel file is truncated or corrupt");
+  }
+}
+
+function assertSafeXlsxXml(xml: Buffer): void {
+  const text = xml.toString("utf8");
+  if (UNSAFE_XML_ID.test(text)) {
+    throw new Error("Excel file contains unsupported markup");
+  }
+  let spannedColumns = 0;
+  for (const match of text.matchAll(COL_TAG)) {
+    const attrs = match[1] ?? "";
+    const min = Number(COL_MIN.exec(attrs)?.[1] ?? 0);
+    const max = Number(COL_MAX.exec(attrs)?.[1] ?? 0);
+    if (!Number.isInteger(min) || !Number.isInteger(max) || min < 0 || max < 0) {
+      throw new Error("Excel file contains unsupported markup");
+    }
+    if (min > MAX_XLSX_COLUMNS || max > MAX_XLSX_COLUMNS || (min > 0 && max > 0 && max < min)) {
+      throw new Error("Excel file contains unsupported markup");
+    }
+    if (min > 0 && max >= min) spannedColumns += max - min + 1;
+    if (spannedColumns > MAX_XLSX_COLUMNS) {
+      throw new Error("Excel file contains unsupported markup");
+    }
+  }
+  const rows = text.match(ROW_TAG);
+  if (rows && rows.length > MAX_XLSX_ROWS) {
+    throw new Error("Excel file contains unsupported markup");
   }
 }
 
