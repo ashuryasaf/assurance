@@ -12,7 +12,6 @@ const MAX_XLSX_RATIO = 1000;
 const MAX_XLSX_COLUMNS = 16384;
 const MAX_XLSX_ROWS = 1_048_576;
 const UNSAFE_KEYS = new Set(["__proto__", "prototype", "constructor"]);
-const XML_TAG = /<([A-Za-z_][\w:.-]*)\b([^>]*)\/?>/g;
 const XML_ATTR = /([A-Za-z_:][\w:.-]*)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'=<>`]+))/g;
 const XML_ENTITY = /&(#x[0-9a-fA-F]+|#\d+|quot|apos|lt|gt|amp);/g;
 
@@ -168,9 +167,64 @@ function xmlAttributes(attrs: string): Record<string, string> {
 
 function excelColumnIndex(value: string | undefined): number {
   // ExcelJS reads col min/max with parseInt(..., 10), so "+30000" and " 30000" expand.
+  // A digit string long enough to become Infinity must be rejected, not treated as absent.
   if (value == null || value === "") return 0;
   const parsed = Number.parseInt(value, 10);
-  return Number.isFinite(parsed) ? parsed : 0;
+  if (!Number.isFinite(parsed)) {
+    if (Number.isNaN(parsed)) return 0;
+    throw new Error("Excel file contains unsupported markup");
+  }
+  if (!Number.isSafeInteger(parsed)) {
+    throw new Error("Excel file contains unsupported markup");
+  }
+  return parsed;
+}
+
+function* xmlTags(text: string): Generator<{ name: string; attrs: string }> {
+  let index = 0;
+  while (index < text.length) {
+    const start = text.indexOf("<", index);
+    if (start < 0) return;
+    if (text.startsWith("<!--", start)) {
+      const end = text.indexOf("-->", start + 4);
+      index = end < 0 ? text.length : end + 3;
+      continue;
+    }
+    if (text.startsWith("<![CDATA[", start)) {
+      const end = text.indexOf("]]>", start + 9);
+      index = end < 0 ? text.length : end + 3;
+      continue;
+    }
+    const next = text[start + 1];
+    if (next === "/" || next === "!" || next === "?") {
+      const end = findTagEnd(text, start + 1);
+      index = end < 0 ? text.length : end + 1;
+      continue;
+    }
+    const end = findTagEnd(text, start + 1);
+    if (end < 0) return;
+    const raw = text.slice(start + 1, end).replace(/\/\s*$/, "");
+    const nameMatch = /^([A-Za-z_][\w:.-]*)\b([\s\S]*)$/.exec(raw);
+    if (nameMatch) yield { name: nameMatch[1], attrs: nameMatch[2] ?? "" };
+    index = end + 1;
+  }
+}
+
+function findTagEnd(text: string, start: number): number {
+  let quote: '"' | "'" | null = null;
+  for (let i = start; i < text.length; i++) {
+    const ch = text[i];
+    if (quote) {
+      if (ch === quote) quote = null;
+      continue;
+    }
+    if (ch === '"' || ch === "'") {
+      quote = ch;
+      continue;
+    }
+    if (ch === ">") return i;
+  }
+  return -1;
 }
 
 function localXmlName(tag: string): string {
@@ -182,9 +236,9 @@ function assertSafeXlsxXml(xml: Buffer): void {
   const text = xml.toString("utf8");
   let spannedColumns = 0;
   let rowCount = 0;
-  for (const match of text.matchAll(XML_TAG)) {
-    const tag = localXmlName(match[1] ?? "");
-    const attrs = xmlAttributes(match[2] ?? "");
+  for (const match of xmlTags(text)) {
+    const tag = localXmlName(match.name);
+    const attrs = xmlAttributes(match.attrs);
     const id = attrs.id?.trim();
     if (id && UNSAFE_KEYS.has(id)) {
       throw new Error("Excel file contains unsupported markup");
