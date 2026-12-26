@@ -8,7 +8,7 @@ WORKDIR /app
 # prisma.config.ts and requires DATABASE_URL via env(). Provide a placeholder
 # value here so the install step does not fail with PrismaConfigEnvError; the
 # real connection string is supplied at runtime.
-ENV DATABASE_URL="file:./data/app.db"
+ENV DATABASE_URL="postgresql://prisma:prisma@127.0.0.1:5432/prisma"
 COPY package.json package-lock.json ./
 COPY prisma ./prisma
 COPY prisma.config.ts ./
@@ -26,7 +26,7 @@ RUN echo "Build date: $BUILD_DATE"
 ENV NEXT_TELEMETRY_DISABLED=1
 ENV NODE_ENV=production
 # Force a placeholder DATABASE_URL during build (Prisma generate only).
-ENV DATABASE_URL="file:./data/app.db"
+ENV DATABASE_URL="postgresql://prisma:prisma@127.0.0.1:5432/prisma"
 
 RUN npx prisma generate
 RUN npm run build
@@ -39,7 +39,6 @@ ENV NODE_ENV=production
 ENV NEXT_TELEMETRY_DISABLED=1
 ENV HOSTNAME=0.0.0.0
 ENV PORT=3000
-ENV DATABASE_URL="file:./data/app.db"
 
 RUN addgroup --system --gid 1001 nodejs && adduser --system --uid 1001 nextjs
 
@@ -54,9 +53,10 @@ COPY --from=builder --chown=nextjs:nodejs /app/src ./src
 COPY --from=builder --chown=nextjs:nodejs /app/next.config.ts ./next.config.ts
 COPY --from=builder --chown=nextjs:nodejs /app/tsconfig.json ./tsconfig.json
 
-# Runtime data dir (SQLite DB + uploads). On Railway attach a Railway Volume
-# at /app/data; on plain Docker pass `-v ashuri-data:/app/data`. The Docker
-# `VOLUME` directive is intentionally omitted because Railway rejects it.
+# Runtime data dir (uploads + session fallback). Structured records live in
+# Railway Postgres. On Railway attach a Volume at /app/data; on plain Docker
+# pass `-v ashuri-data:/app/data`. The Docker `VOLUME` directive is omitted
+# because Railway rejects it.
 # Start as root so a newly mounted volume can be chowned, then drop to nextjs.
 # Keep startup scripts root-owned so the app user cannot rewrite the root entrypoint.
 RUN mkdir -p /app/data /app/data/uploads && chown -R nextjs:nodejs /app/data \

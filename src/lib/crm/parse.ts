@@ -1,6 +1,7 @@
 import "server-only";
 import Papa from "papaparse";
 import { CUSTOMER_TYPES, customerTypeFromSource, type CustomerType } from "@/lib/crm/workflow";
+import { parseSpreadsheetRows } from "@/lib/uploads/spreadsheet";
 
 export type RawRow = Record<string, unknown>;
 
@@ -233,11 +234,13 @@ export function normaliseIdNumber(id: string | undefined | null): string | undef
 
 // -------------- main parser --------------
 
-export function parseCustomerFile(buffer: Buffer, filename: string): ParsedRow[] {
+export async function parseCustomerFile(buffer: Buffer, filename: string): Promise<ParsedRow[]> {
   const lower = filename.toLowerCase();
   let rows: RawRow[];
 
-  if (lower.endsWith(".json")) {
+  if (lower.endsWith(".xlsx") || lower.endsWith(".tsv")) {
+    rows = await parseSpreadsheetRows(buffer, filename);
+  } else if (lower.endsWith(".json")) {
     rows = parseJSONInput(buffer);
   } else {
     rows = parseCSVInput(buffer);

@@ -147,7 +147,7 @@ export default function RegulatoryPage() {
           border: '1px solid #dae8f8',
         }}>
           ייבוא קובץ
-          <input type="file" accept=".json,.csv,.txt" hidden onChange={(e) => handleImport(e.target.files?.[0] ?? null)} />
+          <input type="file" accept=".json,.csv,.txt,.tsv,.xlsx" hidden onChange={(e) => handleImport(e.target.files?.[0] ?? null)} />
         </label>
         {report?.fetchedAt && (
           <span style={{ color: '#6b7a9a', fontSize: '13px' }}>

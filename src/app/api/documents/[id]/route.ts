@@ -73,8 +73,8 @@ export async function DELETE(_req: Request, ctx: { params: Promise<{ id: string 
     if (!(await canAccessClient(me, doc.clientId))) {
       throw new HttpError(403, "Forbidden");
     }
-    if (doc.storagePath) await removeUpload(doc.storagePath);
     await prisma.document.delete({ where: { id } });
+    if (doc.storagePath) await removeUpload(doc.storagePath);
     return ok({ ok: true });
   } catch (error) {
     return handleError(error);

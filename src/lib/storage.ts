@@ -4,7 +4,8 @@ import fs from "node:fs/promises";
 import { randomBytes } from "node:crypto";
 
 export function uploadsRoot(): string {
-  return path.resolve(process.cwd(), "data/uploads");
+  const dataDir = process.env.DATA_DIR || path.resolve(process.cwd(), "data");
+  return path.resolve(dataDir, "uploads");
 }
 
 export async function ensureUploadsDir(): Promise<string> {
@@ -14,7 +15,19 @@ export async function ensureUploadsDir(): Promise<string> {
 }
 
 export function safeFilename(name: string): string {
-  return name.replace(/[^a-zA-Z0-9._-]/g, "_").slice(0, 80);
+  const trimmed = name.normalize("NFKC").replace(/[/\\?%*:|"<>]/g, "_").trim();
+  const cleaned = trimmed.replace(/[^\p{L}\p{N}._-]+/gu, "_").replace(/^_+|_+$/g, "");
+  return (cleaned || "file").slice(0, 120);
+}
+
+function resolveInsideUploads(relPath: string): string {
+  const dir = uploadsRoot();
+  const abs = path.resolve(dir, relPath);
+  const prefix = dir.endsWith(path.sep) ? dir : `${dir}${path.sep}`;
+  if (abs !== dir && !abs.startsWith(prefix)) {
+    throw new Error("Path traversal blocked");
+  }
+  return abs;
 }
 
 export async function writeUpload(originalName: string, data: Buffer): Promise<{ relPath: string; absPath: string }> {
@@ -23,24 +36,41 @@ export async function writeUpload(originalName: string, data: Buffer): Promise<{
   const subDir = path.join(dir, sub);
   await fs.mkdir(subDir, { recursive: true });
   const absPath = path.join(subDir, safeFilename(originalName) || "file");
-  await fs.writeFile(absPath, data);
+  const tmpPath = `${absPath}.part`;
+  await fs.writeFile(tmpPath, data);
+  await fs.rename(tmpPath, absPath);
   return { relPath: path.relative(dir, absPath), absPath };
 }
 
 export async function readUpload(relPath: string): Promise<Buffer> {
-  const dir = await ensureUploadsDir();
-  const abs = path.resolve(dir, relPath);
-  if (!abs.startsWith(dir)) throw new Error("Path traversal blocked");
-  return fs.readFile(abs);
+  await ensureUploadsDir();
+  return fs.readFile(resolveInsideUploads(relPath));
 }
 
 export async function removeUpload(relPath: string): Promise<void> {
-  const dir = await ensureUploadsDir();
-  const abs = path.resolve(dir, relPath);
-  if (!abs.startsWith(dir)) return;
   try {
+    await ensureUploadsDir();
+    const abs = resolveInsideUploads(relPath);
     await fs.unlink(abs);
+    await fs.rmdir(path.dirname(abs)).catch(() => undefined);
   } catch {
-    // ignore
+    // ignore missing files
+  }
+}
+
+export async function uploadsHealth(): Promise<{
+  writable: boolean;
+  fileCount: number;
+  bytes: number;
+  error?: string;
+}> {
+  try {
+    const dir = await ensureUploadsDir();
+    const probe = path.join(dir, `.write-test-${randomBytes(4).toString("hex")}`);
+    await fs.writeFile(probe, "ok");
+    await fs.unlink(probe);
+    return { writable: true, fileCount: 0, bytes: 0 };
+  } catch (err) {
+    return { writable: false, fileCount: 0, bytes: 0, error: (err as Error).message };
   }
 }

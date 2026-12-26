@@ -3,7 +3,7 @@ import { prisma } from "@/lib/db";
 import { requireUser, requireRole, HttpError } from "@/lib/dal";
 import { clientScopeIdsFor, canAccessClient } from "@/lib/scope";
 import { handleError, ok, parseJSON } from "@/lib/api";
-import { serializePolicy } from "@/lib/serializers";
+import { serializePolicy, serializeDocument } from "@/lib/serializers";
 import { matchInstitution } from "@/lib/institutions/catalog";
 import { roundMoney } from "@/lib/integrity/hash";
 
@@ -14,9 +14,12 @@ export async function GET() {
     const where = ids ? { clientId: { in: ids } } : {};
     const policies = await prisma.policy.findMany({
       where,
+      include: { documents: true },
       orderBy: { lastUpdated: "desc" },
     });
-    return ok({ policies: policies.map((p) => serializePolicy(p)) });
+    return ok({
+      policies: policies.map((p) => serializePolicy(p, p.documents.map((d) => serializeDocument(d)))),
+    });
   } catch (error) {
     return handleError(error);
   }

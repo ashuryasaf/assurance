@@ -14,4 +14,4 @@ NIXPACKS_NODE_VERSION = "20"
 NODE_ENV = "production"
 PORT = "3000"
 HOSTNAME = "0.0.0.0"
-DATABASE_URL = "file:./data/app.db"
+# DATABASE_URL is supplied by the Railway Postgres service.

@@ -11,26 +11,10 @@
 // Designed to be run on the server (e.g. `railway run`, `docker exec`) so the
 // operator can recover access without having to log in through the UI first.
 import "dotenv/config";
-import path from "node:path";
-import { PrismaBetterSqlite3 } from "@prisma/adapter-better-sqlite3";
-import { PrismaClient } from "../src/generated/prisma/client";
+import { createPrismaClient } from "../src/lib/db-client";
 import { hashPassword, passwordPolicyError } from "../src/lib/auth/password";
 
-function resolveSqliteUrl(): string {
-  const url = process.env.DATABASE_URL;
-  if (url && url.startsWith("file:")) {
-    const rest = url.slice("file:".length);
-    if (rest.startsWith("/") || rest.startsWith("./") || rest.startsWith("../")) {
-      const abs = path.resolve(process.cwd(), rest.replace(/^\.\//, ""));
-      return `file:${abs}`;
-    }
-    return url;
-  }
-  return `file:${path.resolve(process.cwd(), "data/app.db")}`;
-}
-
-const adapter = new PrismaBetterSqlite3({ url: resolveSqliteUrl() });
-const prisma = new PrismaClient({ adapter });
+const prisma = createPrismaClient();
 
 const ROLES = new Set([
   "super_admin",

@@ -1,7 +1,7 @@
 'use client';
 
 import { useLanguage } from '@/contexts/LanguageContext';
-import { useApi } from '@/lib/client-api';
+import { apiFetch, useApi } from '@/lib/client-api';
 import type { Policy } from '@/lib/types';
 import { useState } from 'react';
 
@@ -10,8 +10,10 @@ export default function PoliciesPage() {
   const [search, setSearch] = useState('');
   const [typeFilter, setTypeFilter] = useState('all');
   const [selectedPolicy, setSelectedPolicy] = useState<string | null>(null);
+  const [uploadError, setUploadError] = useState<string | null>(null);
+  const [uploading, setUploading] = useState(false);
 
-  const { data, loading, error } = useApi<{ policies: Policy[] }>('/api/policies');
+  const { data, loading, error, refresh } = useApi<{ policies: Policy[] }>('/api/policies');
   const policies = data?.policies ?? [];
 
   const typeLabels: Record<string, string> = {
@@ -47,9 +49,9 @@ export default function PoliciesPage() {
         📋 {t('policyManagement')}
       </h1>
 
-      {error && (
+      {(error || uploadError) && (
         <div style={{ padding: '12px 16px', borderRadius: '10px', background: '#fce4ec', color: '#c62828', marginBottom: '16px' }}>
-          ⚠️ {error}
+          ⚠️ {uploadError || error}
         </div>
       )}
 
@@ -141,6 +143,41 @@ export default function PoliciesPage() {
                     <span style={{ fontWeight: '600', color: '#1e3a6e' }}>{val}</span>
                   </div>
                 ))}
+                <label style={{ display: 'block', marginTop: 12, fontSize: 12, fontWeight: 700, color: '#1e3a6e' }}>
+                  העלאת מסמך לפוליסה
+                  <input
+                    type="file"
+                    accept=".pdf,.xlsx,.xls,.csv,.zip,.jpg,.jpeg,.png,.gif,.webp,.doc,.docx,.txt"
+                    disabled={uploading}
+                    style={{ display: 'block', marginTop: 6 }}
+                    onClick={(e) => e.stopPropagation()}
+                    onChange={async (e) => {
+                      const file = e.target.files?.[0];
+                      e.target.value = '';
+                      if (!file) return;
+                      setUploading(true);
+                      setUploadError(null);
+                      try {
+                        const form = new FormData();
+                        form.append('file', file);
+                        form.append('clientId', policy.clientId);
+                        form.append('policyId', policy.id);
+                        form.append('type', 'policy');
+                        await apiFetch('/api/documents', { method: 'POST', body: form });
+                        await refresh();
+                      } catch (err) {
+                        setUploadError((err as Error).message);
+                      } finally {
+                        setUploading(false);
+                      }
+                    }}
+                  />
+                </label>
+                {policy.documents?.length > 0 && (
+                  <div style={{ marginTop: 8, fontSize: 12, color: '#1e3a6e' }}>
+                    מסמכים מצורפים: {policy.documents.map((doc) => doc.name).join(', ')}
+                  </div>
+                )}
               </div>
             )}
           </div>

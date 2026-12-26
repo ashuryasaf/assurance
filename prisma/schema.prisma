@@ -7,7 +7,7 @@ generator client {
 }
 
 datasource db {
-  provider = "sqlite"
+  provider = "postgresql"
 }
 
 // -----------------------------------------------------------------------------
@@ -242,8 +242,10 @@ model Investment {
 model Recording {
   id            String   @id @default(cuid())
   type          String
+  mimeType      String   @default("audio/webm")
   duration      Int
   storagePath   String?
+  sha256        String?
   transcription String?
   relatedTo     String?
   createdById   String
@@ -396,18 +398,21 @@ model LeadAppointment {
 }
 
 model CustomerImport {
-  id           String   @id @default(cuid())
-  fileName     String
-  uploadedById String
-  rowCount     Int      @default(0)
-  createdCount Int      @default(0)
-  updatedCount Int      @default(0)
-  errorCount   Int      @default(0)
-  createdAt    DateTime @default(now())
+  id             String   @id @default(cuid())
+  fileName       String
+  uploadedById   String
+  status         String   @default("completed") // running | completed | failed
+  rowCount       Int      @default(0)
+  processedCount Int      @default(0)
+  createdCount   Int      @default(0)
+  updatedCount   Int      @default(0)
+  errorCount     Int      @default(0)
+  createdAt      DateTime @default(now())
 
   rows LeadImportRow[]
 
   @@index([uploadedById])
+  @@index([status])
 }
 
 model LeadImportRow {

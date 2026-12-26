@@ -111,7 +111,7 @@ export default function AssessmentsPage() {
           {(['maslaka', 'har_bituach', 'gamal_net'] as const).map((source) => (
             <label key={source} style={{ fontSize: 13, color: 'var(--primary-800)', fontWeight: 600 }}>
               {source === 'maslaka' ? t('maslakaTitle') : source === 'har_bituach' ? t('harBituach') : t('gamalNet')}
-              <input type="file" accept=".json,.csv,.txt" style={{ display: 'block', marginTop: 6 }}
+              <input type="file" accept=".json,.csv,.txt,.tsv,.xlsx" style={{ display: 'block', marginTop: 6 }}
                 onChange={(e) => onImport(source, e.target.files?.[0] ?? null)} />
             </label>
           ))}

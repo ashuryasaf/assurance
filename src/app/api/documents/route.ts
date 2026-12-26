@@ -3,8 +3,9 @@ import { requireUser, HttpError } from "@/lib/dal";
 import { clientScopeIdsFor, canAccessClient } from "@/lib/scope";
 import { handleError, ok, err } from "@/lib/api";
 import { serializeDocument } from "@/lib/serializers";
-import { writeUpload } from "@/lib/storage";
+import { removeUpload, writeUpload } from "@/lib/storage";
 import { sha256Hex } from "@/lib/integrity/hash";
+import { assertCompleteUpload, assertDocumentUpload } from "@/lib/uploads/inspect";
 
 export async function GET(req: Request) {
   try {
@@ -37,35 +38,29 @@ export async function GET(req: Request) {
   }
 }
 
-const ALLOWED_MIME = [
-  "application/pdf",
-  "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-  "application/vnd.ms-excel",
-  "application/zip",
-  "image/jpeg",
-  "image/png",
-  "text/csv",
-  "application/msword",
-  "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
-  "text/plain",
-];
-
 const MAX_SIZE = 25 * 1024 * 1024; // 25 MB
 
+export const maxDuration = 60;
+
 export async function POST(req: Request) {
+  let storedPath: string | null = null;
+  let persisted = false;
   try {
     const me = await requireUser();
+    const contentLength = Number(req.headers.get("content-length") || "0");
+    if (Number.isFinite(contentLength) && contentLength > MAX_SIZE + 64 * 1024) {
+      return err(413, "File too large (max 25 MB)");
+    }
     const form = await req.formData();
     const file = form.get("file");
     if (!(file instanceof File)) {
       return err(400, "Missing 'file' field");
     }
+    if (file.size === 0) {
+      return err(400, "File is empty");
+    }
     if (file.size > MAX_SIZE) {
       return err(413, "File too large (max 25 MB)");
-    }
-    if (file.type && !ALLOWED_MIME.includes(file.type)) {
-      // do not block unknown types but mark as 'other'
-      console.warn("[documents] unusual mime type accepted:", file.type);
     }
     const clientIdRaw = form.get("clientId");
     const targetClientId =
@@ -100,14 +95,22 @@ export async function POST(req: Request) {
     }
 
     const buf = Buffer.from(await file.arrayBuffer());
+    let mimeType: string;
+    try {
+      assertCompleteUpload(file.size, buf);
+      mimeType = assertDocumentUpload(file.name || "file", buf).mimeType;
+    } catch (inspectErr) {
+      return err(400, (inspectErr as Error).message);
+    }
     const { relPath } = await writeUpload(file.name || "file", buf);
+    storedPath = relPath;
 
     const doc = await prisma.document.create({
       data: {
         name: file.name,
         type: docType,
-        mimeType: file.type || "application/octet-stream",
-        size: file.size,
+        mimeType,
+        size: buf.length,
         storagePath: relPath,
         status: "processed",
         policyId,
@@ -118,6 +121,7 @@ export async function POST(req: Request) {
         aiAnalysis: null,
       },
     });
+    persisted = true;
 
     await prisma.activityLog.create({
       data: {
@@ -130,6 +134,7 @@ export async function POST(req: Request) {
 
     return ok({ document: serializeDocument(doc) }, { status: 201 });
   } catch (error) {
+    if (storedPath && !persisted) await removeUpload(storedPath);
     return handleError(error);
   }
 }

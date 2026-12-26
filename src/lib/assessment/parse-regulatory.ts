@@ -1,4 +1,5 @@
 import Papa from "papaparse";
+import { parseSpreadsheetRows, rowsToCsv } from "@/lib/uploads/spreadsheet";
 import { matchInstitution } from "@/lib/institutions/catalog";
 import { asIsraeliId } from "@/lib/identity/israeli-id";
 import { roundMoney, safeNumber } from "@/lib/integrity/hash";
@@ -350,6 +351,19 @@ function normalizeGamalNet(data: GamalNetData): GamalNetData {
     totalBalance: moneyTotal(data.totalBalance, rowSum),
     lastUpdate: data.lastUpdate || new Date().toISOString().slice(0, 10),
   };
+}
+
+export async function parseRegulatoryFile(
+  buffer: Buffer,
+  filename: string,
+  source: FactSource,
+  sourceRef?: string,
+) {
+  if (filename.toLowerCase().endsWith(".xlsx")) {
+    const rows = await parseSpreadsheetRows(buffer, filename);
+    return parseRegulatoryPayload(rowsToCsv(rows), source, sourceRef);
+  }
+  return parseRegulatoryPayload(buffer.toString("utf8"), source, sourceRef);
 }
 
 function parseTabular(text: string, source: FactSource, sourceRef?: string) {
