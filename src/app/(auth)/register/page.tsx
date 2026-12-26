@@ -66,6 +66,7 @@ export default function RegisterPage() {
         )}
 
         <form onSubmit={handleSubmit}>
+          <p style={{ color: '#6b7a9a', fontSize: '13px', marginBottom: '12px' }}>{t('passwordPolicy')}</p>
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px' }}>
             {fields.map(field => (
               <div key={field.name} style={{ gridColumn: ['email', 'password'].includes(field.name) ? '1 / -1' : undefined }}>

@@ -1,10 +1,11 @@
 import "dotenv/config";
 import path from "node:path";
-import bcrypt from "bcryptjs";
 import { PrismaBetterSqlite3 } from "@prisma/adapter-better-sqlite3";
 import { PrismaClient } from "../src/generated/prisma/client";
 import { INSTITUTION_CATALOG } from "../src/lib/institutions/catalog";
 import { isValidIsraeliId, normaliseIsraeliId } from "../src/lib/identity/israeli-id";
+import { bootstrapRoleAccounts } from "../src/lib/auth/bootstrap-users";
+import { hashPassword, passwordPolicyError } from "../src/lib/auth/password";
 
 const DEMO_EMAILS = [
   "admin@assurance.co.il",
@@ -48,12 +49,12 @@ const adapter = new PrismaBetterSqlite3({ url: resolveSqliteUrl() });
 const prisma = new PrismaClient({ adapter });
 
 async function purgeDemoData() {
-  const bootstrapEmail = process.env.BOOTSTRAP_ADMIN_EMAIL?.trim().toLowerCase();
-  const demoEmails = DEMO_EMAILS.filter((email) => email !== bootstrapEmail);
+  // Only leftover mock rows from the original seed (ids 1-5). Recreated
+  // operational accounts use the same emails with cuid ids and must survive.
   const demoUsers = await prisma.user.findMany({
     where: {
-      OR: [{ email: { in: demoEmails } }, { id: { in: DEMO_IDS.users } }],
-      ...(bootstrapEmail ? { email: { not: bootstrapEmail } } : {}),
+      id: { in: DEMO_IDS.users },
+      email: { in: DEMO_EMAILS },
     },
     select: { id: true },
   });
@@ -226,9 +227,14 @@ async function bootstrapAdmin() {
   const email = process.env.BOOTSTRAP_ADMIN_EMAIL?.trim().toLowerCase();
   const password = process.env.BOOTSTRAP_ADMIN_PASSWORD;
   if (!email || !password) return;
+  const policyError = passwordPolicyError(password);
+  if (policyError) {
+    console.warn(`[seed] BOOTSTRAP_ADMIN_PASSWORD rejected: ${policyError}`);
+    return;
+  }
   const existing = await prisma.user.findUnique({ where: { email } });
   if (existing) return;
-  const passwordHash = await bcrypt.hash(password, 10);
+  const passwordHash = await hashPassword(password);
   await prisma.user.create({
     data: {
       email,
@@ -240,6 +246,7 @@ async function bootstrapAdmin() {
       role: "super_admin",
       permissions: JSON.stringify(["all"]),
       isActive: true,
+      mustChangePassword: true,
     },
   });
   console.log(`[seed] Bootstrapped admin ${email}`);
@@ -249,6 +256,7 @@ async function main() {
   await purgeDemoData();
   await normaliseStoredIsraeliIds();
   await upsertCatalog();
+  await bootstrapRoleAccounts(prisma);
   await bootstrapAdmin();
   const users = await prisma.user.count();
   if (users === 0) {

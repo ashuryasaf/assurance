@@ -46,6 +46,10 @@ export const translations: Record<Language, TranslationKeys> = {
     registerHere: 'הרשמה כאן',
     inviteTitle: 'הרשמה עם הזמנה',
     inviteSubtitle: 'הוזמנת להצטרף ל-Assurance',
+    passwordPolicy: 'הסיסמה חייבת לכלול לפחות 12 תווים, אות גדולה, אות קטנה, מספר וסימן.',
+    passwordMismatch: 'אימות הסיסמה אינו תואם',
+    currentPassword: 'סיסמה נוכחית',
+    newPassword: 'סיסמה חדשה',
 
     // Landing
     heroTitle: 'ניהול ביטוח חכם עם טכנולוגיית AI',
@@ -305,6 +309,10 @@ export const translations: Record<Language, TranslationKeys> = {
     registerHere: 'Register here',
     inviteTitle: 'Register with Invitation',
     inviteSubtitle: "You've been invited to join Assurance",
+    passwordPolicy: 'Use at least 12 characters, with upper and lower case letters, a number, and a symbol.',
+    passwordMismatch: 'Password confirmation does not match',
+    currentPassword: 'Current password',
+    newPassword: 'New password',
     heroTitle: 'Smart Insurance Management with AI Technology',
     heroSubtitle: "Israel's most advanced platform for insurance, pension and investment management with direct connection to regulatory services",
     getStarted: 'Get Started',
@@ -706,6 +714,10 @@ export const translations: Record<Language, TranslationKeys> = {
     licenseInfo: 'Регулируется Управлением рынка капитала',
     inviteTitle: 'Регистрация по приглашению',
     inviteSubtitle: 'Вас пригласили в Assurance',
+    passwordPolicy: 'Пароль должен содержать не менее 12 символов, включая заглавные и строчные буквы, цифру и символ.',
+    passwordMismatch: 'Подтверждение пароля не совпадает',
+    currentPassword: 'Текущий пароль',
+    newPassword: 'Новый пароль',
   },
   fr: {
     dashboard: 'Tableau de bord',
@@ -920,6 +932,10 @@ export const translations: Record<Language, TranslationKeys> = {
     licenseInfo: "Réglementé par l'Autorité des marchés financiers",
     inviteTitle: 'Inscription par invitation',
     inviteSubtitle: 'Vous avez été invité à rejoindre Assurance',
+    passwordPolicy: 'Utilisez au moins 12 caractères, avec majuscules, minuscules, un chiffre et un symbole.',
+    passwordMismatch: 'La confirmation du mot de passe ne correspond pas',
+    currentPassword: 'Mot de passe actuel',
+    newPassword: 'Nouveau mot de passe',
   },
   ar: {
     dashboard: 'لوحة التحكم',
@@ -1134,6 +1150,10 @@ export const translations: Record<Language, TranslationKeys> = {
     licenseInfo: 'خاضع لإشراف هيئة سوق رأس المال',
     inviteTitle: 'التسجيل بدعوة',
     inviteSubtitle: 'تمت دعوتك للانضمام إلى Assurance',
+    passwordPolicy: 'يجب أن تحتوي كلمة المرور على 12 حرفاً على الأقل، مع أحرف كبيرة وصغيرة ورقم ورمز.',
+    passwordMismatch: 'تأكيد كلمة المرور غير متطابق',
+    currentPassword: 'كلمة المرور الحالية',
+    newPassword: 'كلمة المرور الجديدة',
   },
 };
 

@@ -20,9 +20,9 @@ export default function LoginPage() {
     e.preventDefault();
     setError('');
     setLoading(true);
-    const result = await login(email, password);
+    const result = await login(email.trim(), password);
     if (result.ok) {
-      router.push('/dashboard');
+      router.push(result.mustChangePassword ? '/change-password' : '/dashboard');
     } else {
       setError(result.error || 'פרטי כניסה שגויים');
     }

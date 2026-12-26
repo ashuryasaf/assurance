@@ -33,11 +33,11 @@ A comprehensive Israeli insurance agency client portal built with Next.js 16, Ty
 npm install                # generates Prisma client via postinstall
 cp .env.example .env       # then edit SESSION_SECRET
 npx prisma migrate deploy  # creates ./data/app.db
-npm run db:seed            # upserts the institution catalog and purges leftover demo accounts
+npm run db:seed            # catalog, missing role accounts, leftover mock-id purge
 npm run dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000). Create the first admin with `scripts/admin.ts` or `BOOTSTRAP_ADMIN_EMAIL` / `BOOTSTRAP_ADMIN_PASSWORD`. Do **not** commit real credentials.
+Open [http://localhost:3000](http://localhost:3000). Seed creates one account per role when those emails are missing, each with a unique password. Generated passwords are written to `data/bootstrap-credentials.json` (mode 0600). You can also set `BOOTSTRAP_*_PASSWORD` or create an admin with `scripts/admin.ts`. Do **not** commit real credentials.
 
 Live Mislaka pulls require `MISLAKA_API_TOKEN`. Without it, import a JSON/CSV export on the regulatory page and run an assessment.
 
@@ -58,7 +58,7 @@ Useful npm scripts:
 | `npm run db:migrate`  | Create + apply a new migration in development |
 | `npm run db:deploy`   | Apply pending migrations (production) |
 | `npm run db:reset`    | Drop and reseed the database (destructive) |
-| `npm run db:seed`     | Upsert institution catalog and purge leftover demo accounts |
+| `npm run db:seed`     | Upsert institution catalog, restore missing role accounts, and purge leftover mock ids |
 
 `npm start` (and the Docker / nixpacks containers) automatically run `prisma migrate deploy` and the seed before launching Next.js. Set `SKIP_SEED=1` to skip seeding.
 

@@ -7,14 +7,17 @@ import DashboardSidebar from '@/components/layout/DashboardSidebar';
 import AIAssistantBar from '@/components/dashboard/AIAssistantBar';
 
 export default function DashboardLayout({ children }: { children: React.ReactNode }) {
-  const { isAuthenticated, isLoading } = useAuth();
+  const { user, isAuthenticated, isLoading } = useAuth();
   const router = useRouter();
 
   useEffect(() => {
     if (!isLoading && !isAuthenticated) {
       router.push('/login');
     }
-  }, [isAuthenticated, isLoading, router]);
+    if (!isLoading && user?.mustChangePassword) {
+      router.push('/change-password');
+    }
+  }, [isAuthenticated, isLoading, router, user?.mustChangePassword]);
 
   if (isLoading) {
     return (
@@ -31,7 +34,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
     );
   }
 
-  if (!isAuthenticated) return null;
+  if (!isAuthenticated || user?.mustChangePassword) return null;
 
   return (
     <div style={{

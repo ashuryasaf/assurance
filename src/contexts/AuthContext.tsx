@@ -19,7 +19,7 @@ interface AuthContextType {
   user: User | null;
   isAuthenticated: boolean;
   isLoading: boolean;
-  login: (email: string, password: string) => Promise<{ ok: boolean; error?: string }>;
+  login: (email: string, password: string) => Promise<{ ok: boolean; error?: string; mustChangePassword?: boolean }>;
   register: (data: RegisterData) => Promise<{ ok: boolean; error?: string }>;
   loginWithInvite: (token: string, data: RegisterData) => Promise<{ ok: boolean; error?: string }>;
   logout: () => Promise<void>;
@@ -86,7 +86,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     });
     if (res.ok && res.data?.user) {
       setUser(res.data.user);
-      return { ok: true };
+      return { ok: true, mustChangePassword: Boolean(res.data.user.mustChangePassword) };
     }
     return { ok: false, error: res.error };
   };

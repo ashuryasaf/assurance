@@ -46,6 +46,7 @@ export default function InvitePage() {
         {error && (
           <div style={{ padding: '10px 16px', borderRadius: '10px', background: '#fce4ec', color: '#c62828', fontSize: '13px', fontWeight: '600', marginBottom: '16px' }}>⚠️ {error}</div>
         )}
+        <p style={{ color: '#6b7a9a', fontSize: '13px', marginBottom: '12px' }}>{t('passwordPolicy')}</p>
         <form onSubmit={handleSubmit}>
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px' }}>
             {[

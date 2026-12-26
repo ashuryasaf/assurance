@@ -12,9 +12,9 @@
 // operator can recover access without having to log in through the UI first.
 import "dotenv/config";
 import path from "node:path";
-import bcrypt from "bcryptjs";
 import { PrismaBetterSqlite3 } from "@prisma/adapter-better-sqlite3";
 import { PrismaClient } from "../src/generated/prisma/client";
+import { hashPassword, passwordPolicyError } from "../src/lib/auth/password";
 
 function resolveSqliteUrl(): string {
   const url = process.env.DATABASE_URL;
@@ -74,13 +74,21 @@ function usage(): never {
 
 async function resetPassword(email: string, newPassword: string) {
   if (!email || !newPassword) bail("reset-password requires <email> and <newPassword>");
-  if (newPassword.length < 8) bail("password must be at least 8 characters");
+  const policyError = passwordPolicyError(newPassword);
+  if (policyError) bail(policyError);
   const user = await prisma.user.findUnique({ where: { email: email.toLowerCase().trim() } });
   if (!user) bail(`no user with email ${email}`);
-  const passwordHash = await bcrypt.hash(newPassword, 10);
+  const passwordHash = await hashPassword(newPassword);
   await prisma.user.update({
     where: { id: user.id },
-    data: { passwordHash, isActive: true },
+    data: {
+      passwordHash,
+      isActive: true,
+      mustChangePassword: true,
+      failedLoginCount: 0,
+      lockedUntil: null,
+      sessionVersion: { increment: 1 },
+    },
   });
   console.log(`✔ password updated for ${user.email} (role: ${user.role})`);
 }
@@ -92,10 +100,11 @@ async function createAdmin(
   lastName = "User",
 ) {
   if (!email || !password) bail("create-admin requires <email> and <password>");
-  if (password.length < 8) bail("password must be at least 8 characters");
+  const policyError = passwordPolicyError(password);
+  if (policyError) bail(policyError);
   const lowered = email.toLowerCase().trim();
   const existing = await prisma.user.findUnique({ where: { email: lowered } });
-  const passwordHash = await bcrypt.hash(password, 10);
+  const passwordHash = await hashPassword(password);
   if (existing) {
     await prisma.user.update({
       where: { id: existing.id },
@@ -104,6 +113,10 @@ async function createAdmin(
         role: "super_admin",
         permissions: JSON.stringify(ROLE_PERMISSIONS.super_admin),
         isActive: true,
+        mustChangePassword: true,
+        failedLoginCount: 0,
+        lockedUntil: null,
+        sessionVersion: { increment: 1 },
       },
     });
     console.log(`✔ promoted existing user ${lowered} to super_admin`);
@@ -119,6 +132,7 @@ async function createAdmin(
         role: "super_admin",
         permissions: JSON.stringify(ROLE_PERMISSIONS.super_admin),
         isActive: true,
+        mustChangePassword: true,
       },
     });
     console.log(`✔ created super_admin ${created.email} (id: ${created.id})`);

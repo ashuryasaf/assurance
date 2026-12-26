@@ -1,4 +1,3 @@
-import bcrypt from "bcryptjs";
 import { randomBytes } from "node:crypto";
 import { z } from "zod";
 import { prisma } from "@/lib/db";
@@ -10,6 +9,7 @@ import { CUSTOMER_TYPES, type CustomerType } from "@/lib/crm/workflow";
 import { crmCustomerTypePermission } from "@/lib/crm/access";
 import { isValidIsraeliId, normaliseIsraeliId } from "@/lib/identity/israeli-id";
 import { findUserByIsraeliId } from "@/lib/identity/lookup";
+import { hashPassword, passwordPolicyError } from "@/lib/auth/password";
 
 const DEFAULT_PERMISSIONS: Record<string, string[]> = {
   client: ["view_own"],
@@ -94,7 +94,7 @@ export async function POST(req: Request) {
 const consumeSchema = z.object({
   token: z.string().min(8),
   email: z.string().email(),
-  password: z.string().min(8),
+  password: z.string().min(1).max(128),
   firstName: z.string().min(1),
   lastName: z.string().min(1),
   phone: z.string().min(1),
@@ -104,6 +104,8 @@ const consumeSchema = z.object({
 export async function PUT(req: Request) {
   try {
     const data = await parseJSON(req, consumeSchema);
+    const policyError = passwordPolicyError(data.password);
+    if (policyError) return err(400, policyError);
     const invite = await prisma.inviteToken.findUnique({ where: { token: data.token } });
     if (!invite) return err(404, "Invite not found");
     if (invite.usedAt) return err(410, "Invite already used");
@@ -122,7 +124,7 @@ export async function PUT(req: Request) {
     const existingId = await findUserByIsraeliId(idNumber);
     if (existingId) return err(409, "ID number already registered");
 
-    const passwordHash = await bcrypt.hash(data.password, 10);
+    const passwordHash = await hashPassword(data.password);
     const permissions = invite.permissions
       ? safeJSON<string[]>(invite.permissions, DEFAULT_PERMISSIONS[invite.role] ?? ["view_own"])
       : DEFAULT_PERMISSIONS[invite.role] ?? ["view_own"];
@@ -148,7 +150,7 @@ export async function PUT(req: Request) {
       data: { usedAt: new Date() },
     });
 
-    await createSession({ userId: user.id, role: user.role });
+    await createSession({ userId: user.id, role: user.role, sessionVersion: user.sessionVersion });
     return ok({ user: toCurrentUser(user) });
   } catch (error) {
     return handleError(error);
