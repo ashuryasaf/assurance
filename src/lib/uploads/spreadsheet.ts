@@ -13,6 +13,8 @@ const MAX_XLSX_COLUMNS = 16384;
 const MAX_XLSX_ROWS = 1_048_576;
 // ExcelJS materializes every cell in merge, validation, formula, and defined-name ranges.
 const MAX_XLSX_EXPANDED_CELLS = 1_048_576;
+// ExcelJS stores worksheets in a sparse array indexed by parseInt(sheetId).
+const MAX_XLSX_SHEET_ID = 10_000;
 const UNSAFE_KEYS = new Set(["__proto__", "prototype", "constructor"]);
 const RANGE_ATTRS = new Set(["ref", "sqref"]);
 const XML_ATTR = /([A-Za-z_:][\w:.-]*)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'=<>`]+))/g;
@@ -499,6 +501,12 @@ function assertSafeXlsxXml(xml: Buffer): number {
     const attrs = xmlAttributes(match.attrs);
     if (isUnsafeKey(attrs.id) || isUnsafeKey(attrs.name) || isUnsafeKey(attrs.displayname)) {
       throw new Error("Excel file contains unsupported markup");
+    }
+    if (tag === "sheet" && attrs.sheetid != null && attrs.sheetid !== "") {
+      const sheetId = excelColumnIndex(attrs.sheetid);
+      if (sheetId < 1 || sheetId > MAX_XLSX_SHEET_ID) {
+        throw new Error("Excel file contains unsupported markup");
+      }
     }
     if (tag === "col") {
       const min = excelColumnIndex(attrs.min);
