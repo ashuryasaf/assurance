@@ -1,26 +1,89 @@
 'use client';
 
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useState } from 'react';
+import {
+  Check,
+  Clock3,
+  FileSearch,
+  HeartHandshake,
+  Shield,
+  ShieldCheck,
+} from 'lucide-react';
+import styles from './insurance-landing.module.css';
 
 type TimeSlot = 'morning' | 'noon' | 'evening';
 
-const TIME_SLOTS: { key: TimeSlot; label: string; hours: string; emoji: string }[] = [
-  { key: 'morning', label: 'בוקר', hours: '09:00 – 12:00', emoji: '🌅' },
-  { key: 'noon', label: 'צהריים', hours: '12:00 – 17:00', emoji: '☀️' },
-  { key: 'evening', label: 'ערב', hours: '17:00 – 20:00', emoji: '🌆' },
+const TIME_SLOTS: { key: TimeSlot; label: string; hours: string }[] = [
+  { key: 'morning', label: 'בוקר', hours: '09:00 – 12:00' },
+  { key: 'noon', label: 'צהריים', hours: '12:00 – 17:00' },
+  { key: 'evening', label: 'ערב', hours: '17:00 – 20:00' },
 ];
 
-const HIGHLIGHTS = [
-  { icon: '🛡️', title: 'כיסוי מקיף', body: 'ביטוח חיים, בריאות, סיעודי, רכב, דירה ועסק — הכל תחת קורת גג אחת עם התאמה אישית.' },
-  { icon: '💰', title: 'חיסכון חכם', body: 'השוואת מחירים בין חברות הביטוח המובילות כדי למצוא לך את ההצעה המשתלמת ביותר.' },
-  { icon: '🤝', title: 'ליווי אישי', body: 'סוכן ביטוח מוסמך ילווה אותך מהשלב הראשון ועד לטיפול בתביעות — בלי ביורוקרטיה.' },
-  { icon: '📊', title: 'ניתוח תיק קיים', body: 'בדיקת כפלי ביטוח, פערי כיסוי והמלצות לאופטימיזציה של הפוליסות הקיימות שלך.' },
+const COVERAGES = [
+  {
+    icon: Shield,
+    title: 'כיסוי לפי הצורך',
+    body: 'חיים, בריאות, סיעוד, רכב, דירה ועסק. מתחילים ממה שחשוב לכם לכסות.',
+  },
+  {
+    icon: FileSearch,
+    title: 'בדיקה של מה שכבר קיים',
+    body: 'עוברים על הפוליסות הנוכחיות, מחפשים כפל ביטוח ופערים, ורק אחר כך מדברים על שינוי.',
+  },
+  {
+    icon: HeartHandshake,
+    title: 'ליווי אישי ורגוע',
+    body: 'סוכן מוסמך מסביר בשפה פשוטה, עונה על שאלות, ונשאר זמין גם אחרי שהכיסוי נסגר.',
+  },
+  {
+    icon: ShieldCheck,
+    title: 'החלטה בלי לחץ',
+    body: 'אין חובה להחליט בשיחה הראשונה. מקבלים הסבר ברור, ולוקחים את הזמן שצריך.',
+  },
 ];
 
-const PROCESS = [
-  { title: 'השארת פרטים', body: 'הפנייה נשמרת בתיק הסוכנות עם מקור הקמפיין ופרטי יצירת הקשר.' },
-  { title: 'מיפוי כיסוי', body: 'הסוכן בודק פוליסות קיימות, פערי כיסוי וכפלי ביטוח מול הנתונים שנשמרו.' },
-  { title: 'הצעה מותאמת', body: 'מוצגת השוואה בין יצרנים מורשים לפי הצורך שעלה מהתיק, בלי נתוני דוגמה.' },
+const HEBREW_TEXT = /[\u0590-\u05FF]/;
+
+const ISSUE_FIELD_MESSAGES: Record<string, string> = {
+  fullName: 'נא לבדוק את השם המלא',
+  phone: 'נא לבדוק את מספר הטלפון',
+  email: 'נא לבדוק את כתובת האימייל',
+  notes: 'נא לקצר את ההערה',
+  preferredTime: 'נא לבחור שעה מועדפת לפנייה',
+  consent: 'נא לאשר את תנאי השימוש לפני שליחה',
+};
+
+function hebrewSubmitError(body: { error?: unknown; issues?: unknown }) {
+  const issues = Array.isArray(body.issues) ? body.issues : [];
+  const first = issues.find(
+    (issue): issue is { message?: unknown; path?: unknown } => Boolean(issue) && typeof issue === 'object',
+  );
+  if (typeof first?.message === 'string' && HEBREW_TEXT.test(first.message)) {
+    return first.message;
+  }
+  const field = Array.isArray(first?.path) && typeof first.path[0] === 'string' ? first.path[0] : null;
+  if (field && ISSUE_FIELD_MESSAGES[field]) {
+    return ISSUE_FIELD_MESSAGES[field];
+  }
+  if (typeof body.error === 'string' && HEBREW_TEXT.test(body.error)) {
+    return body.error;
+  }
+  return 'אירעה שגיאה. נסו שוב.';
+}
+
+const STEPS = [
+  {
+    title: 'משאירים פרטים',
+    body: 'שם, טלפון ושעה שנוחה לכם. זה מספיק כדי להתחיל.',
+  },
+  {
+    title: 'מדברים על הצרכים',
+    body: 'בשיחה קצרה מבינים מה חשוב לכם לכסות, ומה כבר קיים אצלכם.',
+  },
+  {
+    title: 'מקבלים הסבר ברור',
+    body: 'אם יש התאמה, מציגים אפשרויות מול יצרנים מורשים. ההחלטה נשארת אצלכם.',
+  },
 ];
 
 export default function InsuranceLandingPage() {
@@ -51,6 +114,35 @@ export default function InsuranceLandingPage() {
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
+    if (form.fullName.trim().length < 2) {
+      setError('נא להזין שם מלא');
+      return;
+    }
+    if (form.fullName.trim().length > 80) {
+      setError('השם ארוך מדי');
+      return;
+    }
+    if (form.phone.trim().length < 7 || !/^[+\d\s\-()]+$/.test(form.phone.trim())) {
+      setError('נא להזין מספר טלפון תקין');
+      return;
+    }
+    if (form.phone.trim().length > 25) {
+      setError('מספר הטלפון ארוך מדי');
+      return;
+    }
+    const email = form.email.trim();
+    if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+      setError('נא להזין כתובת אימייל תקינה');
+      return;
+    }
+    if (email.length > 120) {
+      setError('כתובת האימייל ארוכה מדי');
+      return;
+    }
+    if (form.notes.trim().length > 800) {
+      setError('ההערה ארוכה מדי');
+      return;
+    }
     if (!form.preferredTime) {
       setError('נא לבחור שעה מועדפת לפנייה');
       return;
@@ -80,194 +172,144 @@ export default function InsuranceLandingPage() {
       });
       const body = await res.json().catch(() => ({}));
       if (!res.ok) {
-        setError(body?.error ?? 'אירעה שגיאה. נסו שוב.');
+        setError(hebrewSubmitError(body ?? {}));
         return;
       }
       setSuccess(true);
-    } catch (err) {
-      setError((err as Error).message || 'שגיאת רשת. בדקו חיבור.');
+    } catch {
+      setError('שגיאת רשת. בדקו את החיבור ונסו שוב.');
     } finally {
       setSubmitting(false);
     }
   };
 
-  const heroBackground = useMemo(
-    () => ({
-      backgroundImage:
-        "radial-gradient(circle at 20% 20%, rgba(227,191,111,0.16) 0%, transparent 38%), radial-gradient(circle at 85% 0%, rgba(59,108,179,0.28) 0%, transparent 45%), linear-gradient(180deg, #163056 0%, #1d3d6c 55%, #24497c 100%)",
-    }),
-    [],
-  );
-
   return (
-    <main style={{ minHeight: '100vh', background: '#f5f7fc', color: '#1e3a6e', fontFamily: 'system-ui, -apple-system, sans-serif' }}>
-      <section
-        style={{
-          ...heroBackground,
-          color: 'white',
-          padding: '64px 24px 96px',
-          position: 'relative',
-          overflow: 'hidden',
-        }}
-      >
-        <div style={{ maxWidth: '1180px', margin: '0 auto', display: 'grid', gridTemplateColumns: 'minmax(0, 1.1fr) minmax(0, 1fr)', gap: '48px', alignItems: 'center' }}
-          className="re-hero-grid">
+    <main className={styles.page}>
+      <a className={styles.skip} href="#contact-form">
+        דילוג לטופס הפנייה
+      </a>
+
+      <section className={styles.hero}>
+        <div className={styles.nav}>
+          <a className={styles.brand} href="/landing/insurance">
+            <span className={styles.brandMark} aria-hidden="true">
+              <Shield size={18} />
+            </span>
+            Assurance · ביטוח
+          </a>
+          <p className={styles.navNote}>שיחה אישית, בזמן שנוח לכם</p>
+        </div>
+
+        <div className={styles.heroGrid}>
           <div>
-            <div style={{ display: 'flex', alignItems: 'center', gap: '12px', marginBottom: '24px', color: '#dae8f8' }}>
-              <span style={{ fontSize: '28px' }}>🛡️</span>
-              <span style={{ fontSize: '14px', fontWeight: 700, letterSpacing: '0.04em' }}>Assurance · ביטוח</span>
-            </div>
-            <h1 style={{ fontSize: '44px', fontWeight: 800, lineHeight: 1.15, marginBottom: '20px' }}>
-              ביטוח חכם ומותאם אישית, <br />
-              <span style={{ color: '#d4b44a' }}>במחיר שמתאים לכם.</span>
-            </h1>
-            <p style={{ fontSize: '18px', color: 'rgba(255,255,255,0.85)', maxWidth: '540px', lineHeight: 1.6, marginBottom: '32px' }}>
-              ביטוח חיים, בריאות, סיעודי, רכב, דירה ועסק — השוואה בין חברות הביטוח המובילות בישראל.
-              השאירו פרטים ונציג מומחה יחזור אליכם בזמן שמתאים לכם.
+            <p className={styles.kicker}>ליווי ביטוחי אישי</p>
+            <h1>שיחה רגועה על הביטוח שלכם</h1>
+            <p className={styles.lead}>
+              נעזור לכם להבין מה כבר מכוסה, איפה יש פער, ואיזה כיסוי באמת מתאים.
+              השאירו פרטים, ונחזור אליכם בזמן שבחרתם — בלי לחץ ובלי התחייבות.
             </p>
 
-            <div style={{ display: 'flex', flexWrap: 'wrap', gap: '24px', marginBottom: '36px' }}>
-              {[
-                ['🛡️', 'כיסוי', 'חיים · בריאות · רכב · דירה'],
-                ['🧠', 'הערכת תיק', 'פערי כיסוי וכפל ביטוח'],
-                ['🏛️', 'הר הביטוח', 'ייבוא נתונים שמורים'],
-              ].map(([icon, big, small]) => (
-                <div key={small} style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-                  <span style={{ fontSize: '28px' }}>{icon}</span>
-                  <div>
-                    <div style={{ fontWeight: 800, fontSize: '18px' }}>{big}</div>
-                    <div style={{ fontSize: '12px', color: '#aac4e6' }}>{small}</div>
-                  </div>
-                </div>
-              ))}
+            <div className={styles.promises}>
+              <div className={styles.promise}>
+                <span className={styles.promiseIcon} aria-hidden="true">
+                  <Check size={16} />
+                </span>
+                <span>סוכן מוסמך חוזר אליכם לשיחה אישית.</span>
+              </div>
+              <div className={styles.promise}>
+                <span className={styles.promiseIcon} aria-hidden="true">
+                  <Check size={16} />
+                </span>
+                <span>בודקים קודם את הכיסוי הקיים, ורק אחר כך מדברים על שינוי.</span>
+              </div>
+              <div className={styles.promise}>
+                <span className={styles.promiseIcon} aria-hidden="true">
+                  <Clock3 size={16} />
+                </span>
+                <span>הפנייה נענית בימי עסקים, בשעה שביקשתם.</span>
+              </div>
             </div>
 
-            <a href="#contact-form" style={{
-              display: 'inline-block', padding: '14px 28px', borderRadius: '12px',
-              background: 'linear-gradient(135deg, #c9a227, #a87c1a)', color: 'white',
-              textDecoration: 'none', fontWeight: 800, fontSize: '16px', boxShadow: '0 12px 32px rgba(201,162,39,0.35)',
-            }}>
-              קבלו הצעת ביטוח אישית →
+            <a className={styles.heroCta} href="#contact-form">
+              להשאיר פרטים לשיחה
             </a>
           </div>
 
           <FormCard
-            id="contact-form"
             form={form}
             setForm={setForm}
             submit={submit}
             submitting={submitting}
             success={success}
             error={error}
-            successMessage="תודה! קיבלנו את הפנייה. נציג ביטוח מומחה יחזור אליך תוך 24 שעות, בזמן שביקשת."
-            ctaLabel="שלחו לי הצעת ביטוח"
           />
         </div>
       </section>
 
-      <section style={{ maxWidth: '1180px', margin: '-56px auto 0', padding: '0 24px' }}>
-        <div style={{
-          display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: '16px',
-          background: 'white', padding: '24px', borderRadius: '20px',
-          boxShadow: '0 24px 60px rgba(15,34,68,0.12)', position: 'relative', zIndex: 2,
-        }}>
-          {HIGHLIGHTS.map(item => (
-            <div key={item.title} style={{ padding: '20px' }}>
-              <div style={{ fontSize: '32px', marginBottom: '10px' }}>{item.icon}</div>
-              <div style={{ fontWeight: 700, fontSize: '17px', color: '#1e3a6e', marginBottom: '6px' }}>{item.title}</div>
-              <div style={{ fontSize: '14px', color: '#52668c', lineHeight: 1.6 }}>{item.body}</div>
-            </div>
+      <section className={styles.section}>
+        <h2>איך אנחנו עובדים</h2>
+        <p className={styles.sectionLead}>
+          ביטוח הוא החלטה אישית. התהליך בנוי כך שתוכלו להבין, לשאול, ולהחליט בקצב שלכם.
+        </p>
+        <div className={styles.grid4}>
+          {COVERAGES.map((item) => {
+            const Icon = item.icon;
+            return (
+              <article key={item.title} className={styles.tile}>
+                <div className={styles.tileIcon} aria-hidden="true">
+                  <Icon size={20} />
+                </div>
+                <h3>{item.title}</h3>
+                <p>{item.body}</p>
+              </article>
+            );
+          })}
+        </div>
+      </section>
+
+      <section className={styles.section}>
+        <h2>שלושה צעדים פשוטים</h2>
+        <p className={styles.sectionLead}>
+          בלי טפסים ארוכים ובלי התחייבות מראש. מתחילים בשיחה, וממשיכים רק אם זה מתאים.
+        </p>
+        <div className={styles.grid3}>
+          {STEPS.map((step, index) => (
+            <article key={step.title} className={styles.tile}>
+              <div className={styles.stepIndex}>שלב {index + 1}</div>
+              <h3>{step.title}</h3>
+              <p>{step.body}</p>
+            </article>
           ))}
         </div>
       </section>
 
-      <section style={{ maxWidth: '1180px', margin: '64px auto 0', padding: '0 24px' }}>
-        <h2 style={{ fontSize: '28px', fontWeight: 800, color: '#1e3a6e', marginBottom: '24px', textAlign: 'center' }}>
-          איך התהליך עובד?
-        </h2>
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '16px' }}>
-          {[
-            ['1', '📩 השארת פרטים', 'ממלאים את הטופס — שם, טלפון ושעה נוחה.'],
-            ['2', '☎️ שיחת ייעוץ', 'סוכן מוסמך יחזור אליכם לניתוח הצרכים.'],
-            ['3', '📋 הצעות מותאמות', 'נשלח 2-3 הצעות ביטוח מהחברות המובילות.'],
-            ['4', '✅ חתימה דיגיטלית', 'בחרתם? חותמים אונליין — בלי ביורוקרטיה.'],
-          ].map(([n, title, body]) => (
-            <div key={n} style={{
-              background: 'white', borderRadius: '16px', padding: '20px',
-              boxShadow: '0 8px 24px rgba(15,34,68,0.06)', borderInlineStart: '4px solid #c9a227',
-            }}>
-              <div style={{ fontSize: '12px', fontWeight: 700, color: '#c9a227', marginBottom: '6px' }}>שלב {n}</div>
-              <div style={{ fontSize: '17px', fontWeight: 700, color: '#1e3a6e', marginBottom: '6px' }}>{title}</div>
-              <div style={{ fontSize: '13px', color: '#52668c', lineHeight: 1.6 }}>{body}</div>
-            </div>
-          ))}
-        </div>
-      </section>
-
-      <section style={{ maxWidth: '1180px', margin: '64px auto 0', padding: '0 24px' }}>
-        <h2 style={{ fontSize: '28px', fontWeight: 800, color: '#1e3a6e', marginBottom: '24px', textAlign: 'center' }}>
-          איך התהליך עובד
-        </h2>
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))', gap: '16px' }}>
-          {PROCESS.map((step, i) => (
-            <div key={i} style={{
-              background: 'white', borderRadius: '16px', padding: '24px',
-              boxShadow: '0 8px 24px rgba(15,34,68,0.06)',
-            }}>
-              <div style={{ fontSize: '13px', color: '#c9a227', fontWeight: 700, marginBottom: '6px' }}>שלב {i + 1}</div>
-              <div style={{ fontSize: '17px', color: '#1e3a6e', fontWeight: 700, marginBottom: '8px' }}>{step.title}</div>
-              <div style={{ fontSize: '14px', color: '#52668c', lineHeight: 1.6 }}>{step.body}</div>
-            </div>
-          ))}
-        </div>
-      </section>
-
-      <section style={{ maxWidth: '720px', margin: '64px auto', padding: '40px 24px', textAlign: 'center' }}>
-        <div style={{
-          background: 'linear-gradient(135deg, #1e3a6e, #2451a0)',
-          color: 'white', padding: '36px 24px', borderRadius: '20px',
-          boxShadow: '0 24px 60px rgba(15,34,68,0.18)',
-        }}>
-          <h3 style={{ fontSize: '22px', fontWeight: 800, marginBottom: '10px' }}>מוכנים לחסוך על הביטוח?</h3>
-          <p style={{ fontSize: '15px', color: 'rgba(255,255,255,0.85)', marginBottom: '20px' }}>
-            דקה למילוי, נציג מומחה חוזר אליכם בזמן הנוח.
-          </p>
-          <a href="#contact-form" style={{
-            display: 'inline-block', padding: '14px 28px', borderRadius: '12px',
-            background: '#c9a227', color: 'white', fontWeight: 800, textDecoration: 'none',
-          }}>
-            השארת פרטים →
+      <section className={styles.close}>
+        <div className={styles.closeCard}>
+          <div>
+            <h2>אפשר להתחיל בשיחה קצרה</h2>
+            <p>השאירו פרטים, ונחזור אליכם בזמן שנוח. אין צורך להחליט עכשיו.</p>
+          </div>
+          <a className={styles.closeCta} href="#contact-form">
+            חזרה לטופס
           </a>
         </div>
       </section>
 
-      <footer style={{ textAlign: 'center', padding: '28px 16px 48px', color: '#6b7a9a', fontSize: '12px' }}>
-        © {new Date().getFullYear()} Assurance · אין מדובר בייעוץ ביטוחי. הפנייה תיענה תוך 24 שעות בימי עסקים.
+      <footer className={styles.footer}>
+        © {new Date().getFullYear()} Assurance · הפנייה אינה ייעוץ ביטוחי. נחזור אליכם תוך יום עסקים אחד.
       </footer>
-
-      <style jsx>{`
-        @media (max-width: 880px) {
-          :global(.re-hero-grid) {
-            grid-template-columns: 1fr !important;
-          }
-        }
-      `}</style>
     </main>
   );
 }
 
 function FormCard({
-  id,
   form,
   setForm,
   submit,
   submitting,
   success,
   error,
-  successMessage,
-  ctaLabel,
 }: {
-  id: string;
   form: {
     fullName: string;
     phone: string;
@@ -281,172 +323,140 @@ function FormCard({
   submitting: boolean;
   success: boolean;
   error: string | null;
-  successMessage: string;
-  ctaLabel: string;
 }) {
   if (success) {
     return (
-      <div id={id} style={cardStyle}>
-        <div style={{ textAlign: 'center', padding: '20px 8px' }}>
-          <div style={{ fontSize: '52px', marginBottom: '12px' }}>✅</div>
-          <h2 style={{ fontSize: '22px', fontWeight: 800, color: '#1e3a6e', marginBottom: '8px' }}>תודה! קיבלנו את הפנייה.</h2>
-          <p style={{ color: '#52668c', fontSize: '14px', lineHeight: 1.7 }}>{successMessage}</p>
+      <div id="contact-form" className={styles.card}>
+        <div className={styles.success}>
+          <div className={styles.successMark} aria-hidden="true">
+            <Check size={24} />
+          </div>
+          <h2>תודה, קיבלנו את הפנייה</h2>
+          <p className={styles.cardIntro}>
+            נחזור אליכם ביום עסקים, בשעה שביקשתם. אם תרצו להוסיף פרט, אפשר להשאיר הודעה בשיחה.
+          </p>
         </div>
       </div>
     );
   }
 
   return (
-    <form id={id} onSubmit={submit} style={cardStyle}>
-      <div style={{ marginBottom: '18px' }}>
-        <h2 style={{ fontSize: '22px', fontWeight: 800, color: '#1e3a6e', marginBottom: '6px' }}>קבלו ייעוץ אישי</h2>
-        <p style={{ fontSize: '14px', color: '#52668c' }}>נציג ייצור איתך קשר בזמן הנוח לך — ללא התחייבות.</p>
-      </div>
+    <form id="contact-form" onSubmit={submit} className={styles.card} noValidate>
+      <h2>נשמח לחזור אליכם</h2>
+      <p className={styles.cardIntro}>כמה פרטים קצרים, ונמשיך בשיחה בזמן שבחרתם.</p>
 
-      {error && (
-        <div style={{
-          padding: '10px 14px', borderRadius: '10px', background: '#fce4ec',
-          color: '#c62828', fontSize: '13px', fontWeight: 600, marginBottom: '12px',
-        }}>
-          {error}
-        </div>
-      )}
-
-      <FieldWrapper label="שם מלא *">
+      <div className={styles.field}>
+        <label className={styles.label} htmlFor="insurance-full-name">
+          שם מלא
+        </label>
         <input
+          id="insurance-full-name"
           required
           value={form.fullName}
           autoComplete="name"
-          onChange={e => setForm(f => ({ ...f, fullName: e.target.value }))}
-          placeholder="ישראל ישראלי"
-          style={inputStyle}
+          onChange={(e) => setForm((f) => ({ ...f, fullName: e.target.value }))}
+          placeholder="השם המלא שלכם"
+          maxLength={80}
+          className={styles.input}
         />
-      </FieldWrapper>
+      </div>
 
-      <FieldWrapper label="טלפון נייד *">
+      <div className={styles.field}>
+        <label className={styles.label} htmlFor="insurance-phone">
+          טלפון נייד
+        </label>
         <input
+          id="insurance-phone"
           required
           type="tel"
           inputMode="tel"
           autoComplete="tel"
           value={form.phone}
-          onChange={e => setForm(f => ({ ...f, phone: e.target.value }))}
+          onChange={(e) => setForm((f) => ({ ...f, phone: e.target.value }))}
           placeholder="050-1234567"
-          style={inputStyle}
+          maxLength={25}
+          className={styles.input}
         />
-      </FieldWrapper>
+      </div>
 
-      <FieldWrapper label="אימייל">
+      <div className={styles.field}>
+        <label className={styles.label} htmlFor="insurance-email">
+          אימייל, אם נוח לכם
+        </label>
         <input
+          id="insurance-email"
           type="email"
           autoComplete="email"
           value={form.email}
-          onChange={e => setForm(f => ({ ...f, email: e.target.value }))}
-          placeholder="you@example.com"
-          style={inputStyle}
+          onChange={(e) => setForm((f) => ({ ...f, email: e.target.value }))}
+          placeholder="name@example.com"
+          maxLength={120}
+          className={styles.input}
         />
-      </FieldWrapper>
+      </div>
 
-      <div style={{ marginBottom: '14px' }}>
-        <label style={labelStyle}>שעה מועדפת לפנייה *</label>
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '8px' }}>
-          {TIME_SLOTS.map(slot => {
+      <div className={styles.field}>
+        <span className={styles.label} id="insurance-time-label">
+          מתי נוח שנחזור אליכם
+        </span>
+        <div className={styles.slots} role="group" aria-labelledby="insurance-time-label">
+          {TIME_SLOTS.map((slot) => {
             const active = form.preferredTime === slot.key;
             return (
               <button
                 key={slot.key}
                 type="button"
-                onClick={() => setForm(f => ({ ...f, preferredTime: slot.key }))}
-                style={{
-                  padding: '10px 6px', borderRadius: '12px', cursor: 'pointer',
-                  border: active ? '2px solid #1e3a6e' : '1.5px solid #dae8f8',
-                  background: active ? '#f0f6ff' : 'white',
-                  color: '#1e3a6e', fontWeight: 600, fontSize: '13px',
-                  textAlign: 'center', transition: 'all 0.15s',
-                }}
+                aria-pressed={active}
+                onClick={() => setForm((f) => ({ ...f, preferredTime: slot.key }))}
+                className={`${styles.slot} ${active ? styles.slotActive : ''}`}
               >
-                <div style={{ fontSize: '20px', marginBottom: '2px' }}>{slot.emoji}</div>
-                <div style={{ fontWeight: 700 }}>{slot.label}</div>
-                <div style={{ fontSize: '11px', color: '#6b7a9a', marginTop: '2px' }}>{slot.hours}</div>
+                <span className={styles.slotLabel}>{slot.label}</span>
+                <span className={styles.slotHours} dir="ltr">
+                  {slot.hours}
+                </span>
               </button>
             );
           })}
         </div>
       </div>
 
-      <FieldWrapper label="מה מעניין אתכם? (לא חובה)">
+      <div className={styles.field}>
+        <label className={styles.label} htmlFor="insurance-notes">
+          במה תרצו שנתמקד, אם יש משהו מסוים
+        </label>
         <textarea
+          id="insurance-notes"
           value={form.notes}
-          onChange={e => setForm(f => ({ ...f, notes: e.target.value }))}
+          onChange={(e) => setForm((f) => ({ ...f, notes: e.target.value }))}
           rows={3}
-          placeholder="סוג ביטוח, תקציב, כיסויים מבוקשים..."
-          style={{ ...inputStyle, fontFamily: 'inherit', resize: 'vertical' }}
+          placeholder="למשל: ביטוח בריאות, חידוש רכב, או בדיקה של פוליסה קיימת"
+          maxLength={800}
+          className={styles.textarea}
         />
-      </FieldWrapper>
+      </div>
 
-      <label style={{ display: 'flex', alignItems: 'flex-start', gap: '8px', fontSize: '12px', color: '#52668c', marginBottom: '16px', cursor: 'pointer' }}>
+      <label className={styles.consent}>
         <input
           type="checkbox"
           checked={form.consent}
-          onChange={e => setForm(f => ({ ...f, consent: e.target.checked }))}
-          style={{ marginTop: '3px' }}
+          onChange={(e) => setForm((f) => ({ ...f, consent: e.target.checked }))}
         />
         <span>
-          אני מאשר/ת קבלת פנייה מסוכן Assurance בנושא ההצעה,
-          ומסכים/ה כי הפרטים יישמרו במאגר המידע של החברה.
+          אני מאשר/ת שסוכן Assurance יחזור אליי בנושא הפנייה, ושהפרטים יישמרו במאגר המידע של החברה.
         </span>
       </label>
 
-      <button type="submit" disabled={submitting} style={{
-        width: '100%', padding: '14px', borderRadius: '12px', border: 'none',
-        cursor: submitting ? 'wait' : 'pointer',
-        background: submitting ? '#dae8f8' : 'linear-gradient(135deg, #1e3a6e, #2451a0)',
-        color: 'white', fontWeight: 800, fontSize: '16px',
-        boxShadow: submitting ? 'none' : '0 12px 32px rgba(30,58,110,0.25)',
-        transition: 'all 0.15s',
-      }}>
-        {submitting ? 'שולח...' : ctaLabel}
+      {error && (
+        <div className={styles.error} role="alert">
+          {error}
+        </div>
+      )}
+
+      <button type="submit" disabled={submitting} className={styles.submit}>
+        {submitting ? 'שולחים...' : 'שלחו ואחזור אליכם'}
       </button>
 
-      <div style={{ marginTop: '12px', fontSize: '11px', color: '#6b7a9a', textAlign: 'center' }}>
-        הפרטים שלכם מאובטחים ולא יועברו לצד שלישי.
-      </div>
+      <p className={styles.privacy}>הפרטים נשמרים אצלנו בלבד, ואינם מועברים לצד שלישי.</p>
     </form>
   );
 }
-
-function FieldWrapper({ label, children }: { label: string; children: React.ReactNode }) {
-  return (
-    <div style={{ marginBottom: '12px' }}>
-      <label style={labelStyle}>{label}</label>
-      {children}
-    </div>
-  );
-}
-
-const cardStyle: React.CSSProperties = {
-  background: 'white',
-  color: '#1e3a6e',
-  borderRadius: '20px',
-  padding: '28px 26px',
-  boxShadow: '0 24px 60px rgba(15,34,68,0.25)',
-};
-
-const inputStyle: React.CSSProperties = {
-  width: '100%',
-  padding: '12px 14px',
-  borderRadius: '10px',
-  border: '1.5px solid #dae8f8',
-  fontSize: '15px',
-  outline: 'none',
-  background: 'white',
-  color: '#1e3a6e',
-};
-
-const labelStyle: React.CSSProperties = {
-  display: 'block',
-  fontSize: '13px',
-  fontWeight: 600,
-  color: '#1e3a6e',
-  marginBottom: '4px',
-};

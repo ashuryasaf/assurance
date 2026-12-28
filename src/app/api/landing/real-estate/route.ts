@@ -22,22 +22,22 @@ function landingCampaignScope(me: { role: string; permissions: string[] }): stri
 }
 
 const submissionSchema = z.object({
-  fullName: z.string().trim().min(2, "נדרש שם מלא").max(80),
+  fullName: z.string().trim().min(2, "נדרש שם מלא").max(80, "השם ארוך מדי"),
   phone: z
     .string()
     .trim()
     .min(7, "נא להזין מספר טלפון תקין")
-    .max(25)
+    .max(25, "מספר הטלפון ארוך מדי")
     .regex(/^[+\d\s\-()]+$/, "המספר מכיל תווים לא חוקיים"),
   email: z
     .string()
     .trim()
-    .max(120)
+    .max(120, "כתובת האימייל ארוכה מדי")
     .email("כתובת אימייל לא תקינה")
     .optional()
     .or(z.literal("")),
   preferredTime: z.enum(["morning", "noon", "evening"]),
-  notes: z.string().trim().max(800).optional(),
+  notes: z.string().trim().max(800, "ההערה ארוכה מדי").optional(),
   campaignType: z.enum(CAMPAIGN_TYPES).optional(),
   source: z.string().trim().max(60).optional(),
   utm: z
