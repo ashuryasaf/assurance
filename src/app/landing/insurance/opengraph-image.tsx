@@ -1,11 +1,26 @@
 import { ImageResponse } from "next/og";
 
 export const runtime = "nodejs";
-export const alt = "Assurance — ביטוח חכם ומותאם אישית";
+export const alt = "Assurance — שיחה רגועה על הביטוח שלכם";
 export const size = { width: 1200, height: 630 };
 export const contentType = "image/png";
 
+/** next/og paints Hebrew left-to-right, so reverse the string for a correct visual. */
+function ogHebrew(text: string) {
+  return [...text].reverse().join("");
+}
+
+async function loadAssistant() {
+  const res = await fetch(
+    "https://fonts.gstatic.com/s/assistant/v24/2sDPZGJYnIjSi6H75xkZZE1I0yCmYzzQtgFgEGE.ttf",
+  );
+  if (!res.ok) return null;
+  return res.arrayBuffer();
+}
+
 export default async function OpengraphImage() {
+  const assistant = await loadAssistant();
+
   return new ImageResponse(
     (
       <div
@@ -15,23 +30,24 @@ export default async function OpengraphImage() {
           display: "flex",
           flexDirection: "column",
           justifyContent: "space-between",
+          alignItems: "flex-end",
           padding: "72px 88px",
-          background: "linear-gradient(135deg, #0a1628 0%, #1e3a6e 55%, #0f2244 100%)",
-          color: "white",
-          fontFamily: "system-ui, -apple-system, sans-serif",
+          background: "#f4f0e8",
+          color: "#1c2a3a",
+          fontFamily: assistant ? "Assistant" : "system-ui, -apple-system, sans-serif",
+          textAlign: "right",
         }}
       >
         <div style={{ display: "flex", alignItems: "center", gap: "16px", fontSize: "30px", fontWeight: 700 }}>
-          <span style={{ fontSize: "56px" }}>🛡️</span>
+          <span style={{ color: "#3d5c52", fontWeight: 800 }}>{ogHebrew("ביטוח ·")}</span>
           <span>Assurance</span>
-          <span style={{ color: "#c9a227", marginInlineStart: "6px", fontWeight: 800 }}>· ביטוח</span>
         </div>
-        <div style={{ display: "flex", flexDirection: "column", gap: "16px", maxWidth: "880px" }}>
+        <div style={{ display: "flex", flexDirection: "column", alignItems: "flex-end", gap: "16px", maxWidth: "880px" }}>
           <div style={{ fontSize: "62px", fontWeight: 800, lineHeight: 1.15 }}>
-            ביטוח חכם ומותאם אישית
+            {ogHebrew("שיחה רגועה על הביטוח שלכם")}
           </div>
-          <div style={{ fontSize: "30px", color: "#dae8f8", lineHeight: 1.4 }}>
-            חיסכון, כיסוי מקיף והתאמה אישית. מלאו פרטים ונחזור אליכם.
+          <div style={{ fontSize: "30px", color: "#3e4d5c", lineHeight: 1.4 }}>
+            {ogHebrew("ליווי אישי, בלי לחץ ובלי התחייבות. השאירו פרטים ונחזור אליכם.")}
           </div>
         </div>
         <div
@@ -39,29 +55,35 @@ export default async function OpengraphImage() {
             display: "flex",
             alignItems: "center",
             justifyContent: "space-between",
+            width: "100%",
             fontSize: "22px",
-            color: "rgba(255,255,255,0.85)",
+            color: "#3e4d5c",
           }}
         >
-          <div style={{ display: "flex", gap: "28px" }}>
-            <span>🏥 ביטוח בריאות</span>
-            <span>🚗 ביטוח רכב</span>
-            <span>🏠 ביטוח דירה</span>
-          </div>
           <div
             style={{
               padding: "10px 20px",
-              borderRadius: "12px",
-              background: "linear-gradient(135deg, #c9a227, #a87c1a)",
+              borderRadius: "999px",
+              background: "#1f3d36",
               fontWeight: 700,
-              color: "white",
+              color: "#f7f4ee",
             }}
           >
-            קבלו הצעה →
+            {ogHebrew("להשאיר פרטים")}
+          </div>
+          <div style={{ display: "flex", gap: "28px" }}>
+            <span>{ogHebrew("דירה")}</span>
+            <span>{ogHebrew("רכב")}</span>
+            <span>{ogHebrew("בריאות")}</span>
           </div>
         </div>
       </div>
     ),
-    { ...size },
+    {
+      ...size,
+      fonts: assistant
+        ? [{ name: "Assistant", data: assistant, weight: 700, style: "normal" }]
+        : undefined,
+    },
   );
 }

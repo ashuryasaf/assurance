@@ -2,9 +2,9 @@ import type { Metadata } from "next";
 
 const BASE_URL = process.env.NEXT_PUBLIC_BASE_URL || "https://assurance.co.il";
 
-const title = "ביטוח חכם ומותאם אישית — Assurance";
+const title = "שיחה רגועה על הביטוח שלכם — Assurance";
 const description =
-  "פנייה אישית ללקוחות שמחפשים את הביטוח הנכון: ביטוח חיים, בריאות, רכב, דירה ועסק. מלאו את הטופס ונציג מומחה ייחזור אליכם בזמן הנוח לכם.";
+  "ליווי ביטוחי אישי לחיים, בריאות, סיעוד, רכב, דירה ועסק. השאירו פרטים ונחזור אליכם בזמן שנוח לכם, בלי התחייבות.";
 
 export const metadata: Metadata = {
   title,
