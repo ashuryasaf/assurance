@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import Image from 'next/image';
 import {
   Check,
   Clock3,
@@ -185,6 +186,18 @@ export default function InsuranceLandingPage() {
 
   return (
     <main className={styles.page}>
+      <div className={styles.backdrop} aria-hidden="true">
+        <Image
+          src="/landing/family-sunrise-horizon.jpg"
+          alt=""
+          fill
+          priority
+          sizes="100vw"
+          className={styles.backdropPhoto}
+        />
+        <div className={styles.veil} />
+      </div>
+
       <a className={styles.skip} href="#contact-form">
         דילוג לטופס הפנייה
       </a>

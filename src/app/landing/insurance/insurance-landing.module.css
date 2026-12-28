@@ -1,8 +1,36 @@
 .page {
+  position: relative;
   min-height: 100vh;
   background: #f4f0e8;
   color: #1c2a3a;
   font-family: Assistant, "Segoe UI", Arial, sans-serif;
+}
+
+.backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+}
+
+.backdropPhoto {
+  object-fit: cover;
+  object-position: 86% 70%;
+}
+
+.veil {
+  position: absolute;
+  inset: 0;
+  background:
+    linear-gradient(180deg, rgba(244, 240, 232, 0.5) 0%, rgba(244, 240, 232, 0.62) 52%, rgba(244, 240, 232, 0.72) 100%);
+}
+
+.hero,
+.section,
+.close,
+.footer {
+  position: relative;
+  z-index: 1;
 }
 
 .skip {
@@ -427,6 +455,10 @@
 }
 
 @media (max-width: 960px) {
+  .backdropPhoto {
+    object-position: 92% 78%;
+  }
+
   .heroGrid,
   .grid4,
   .grid3 {
