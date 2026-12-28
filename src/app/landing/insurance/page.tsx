@@ -89,8 +89,13 @@ export default function InsuranceLandingPage() {
       setError('נא להזין שם מלא');
       return;
     }
-    if (form.phone.trim().length < 7) {
+    if (form.phone.trim().length < 7 || !/^[+\d\s\-()]+$/.test(form.phone.trim())) {
       setError('נא להזין מספר טלפון תקין');
+      return;
+    }
+    const email = form.email.trim();
+    if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+      setError('נא להזין כתובת אימייל תקינה');
       return;
     }
     if (!form.preferredTime) {
@@ -122,12 +127,19 @@ export default function InsuranceLandingPage() {
       });
       const body = await res.json().catch(() => ({}));
       if (!res.ok) {
-        setError(body?.error ?? 'אירעה שגיאה. נסו שוב.');
+        const issueMessage = Array.isArray(body?.issues)
+          ? body.issues.find((issue: { message?: string }) => typeof issue?.message === 'string')?.message
+          : null;
+        setError(
+          (typeof issueMessage === 'string' && issueMessage) ||
+            (typeof body?.error === 'string' && body.error !== 'Invalid request body' ? body.error : null) ||
+            'אירעה שגיאה. נסו שוב.',
+        );
         return;
       }
       setSuccess(true);
-    } catch (err) {
-      setError((err as Error).message || 'שגיאת רשת. בדקו חיבור.');
+    } catch {
+      setError('שגיאת רשת. בדקו את החיבור ונסו שוב.');
     } finally {
       setSubmitting(false);
     }
@@ -295,12 +307,6 @@ function FormCard({
       <h2>נשמח לחזור אליכם</h2>
       <p className={styles.cardIntro}>כמה פרטים קצרים, ונמשיך בשיחה בזמן שבחרתם.</p>
 
-      {error && (
-        <div className={styles.error} role="alert">
-          {error}
-        </div>
-      )}
-
       <div className={styles.field}>
         <label className={styles.label} htmlFor="insurance-full-name">
           שם מלא
@@ -397,6 +403,12 @@ function FormCard({
           אני מאשר/ת שסוכן Assurance יחזור אליי בנושא הפנייה, ושהפרטים יישמרו במאגר המידע של החברה.
         </span>
       </label>
+
+      {error && (
+        <div className={styles.error} role="alert">
+          {error}
+        </div>
+      )}
 
       <button type="submit" disabled={submitting} className={styles.submit}>
         {submitting ? 'שולחים...' : 'שלחו ואחזור אליכם'}

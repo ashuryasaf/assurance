@@ -1,3 +1,5 @@
+import { readFile } from "node:fs/promises";
+import { join } from "node:path";
 import { ImageResponse } from "next/og";
 
 export const runtime = "nodejs";
@@ -11,11 +13,11 @@ function ogHebrew(text: string) {
 }
 
 async function loadAssistant() {
-  const res = await fetch(
-    "https://fonts.gstatic.com/s/assistant/v24/2sDPZGJYnIjSi6H75xkZZE1I0yCmYzzQtgFgEGE.ttf",
-  );
-  if (!res.ok) return null;
-  return res.arrayBuffer();
+  try {
+    return await readFile(join(process.cwd(), "src/app/landing/insurance/Assistant-Bold.ttf"));
+  } catch {
+    return null;
+  }
 }
 
 export default async function OpengraphImage() {
