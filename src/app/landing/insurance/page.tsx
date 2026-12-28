@@ -42,6 +42,35 @@ const COVERAGES = [
   },
 ];
 
+const HEBREW_TEXT = /[\u0590-\u05FF]/;
+
+const ISSUE_FIELD_MESSAGES: Record<string, string> = {
+  fullName: 'נא לבדוק את השם המלא',
+  phone: 'נא לבדוק את מספר הטלפון',
+  email: 'נא לבדוק את כתובת האימייל',
+  notes: 'נא לקצר את ההערה',
+  preferredTime: 'נא לבחור שעה מועדפת לפנייה',
+  consent: 'נא לאשר את תנאי השימוש לפני שליחה',
+};
+
+function hebrewSubmitError(body: { error?: unknown; issues?: unknown }) {
+  const issues = Array.isArray(body.issues) ? body.issues : [];
+  const first = issues.find(
+    (issue): issue is { message?: unknown; path?: unknown } => Boolean(issue) && typeof issue === 'object',
+  );
+  if (typeof first?.message === 'string' && HEBREW_TEXT.test(first.message)) {
+    return first.message;
+  }
+  const field = Array.isArray(first?.path) && typeof first.path[0] === 'string' ? first.path[0] : null;
+  if (field && ISSUE_FIELD_MESSAGES[field]) {
+    return ISSUE_FIELD_MESSAGES[field];
+  }
+  if (typeof body.error === 'string' && HEBREW_TEXT.test(body.error)) {
+    return body.error;
+  }
+  return 'אירעה שגיאה. נסו שוב.';
+}
+
 const STEPS = [
   {
     title: 'משאירים פרטים',
@@ -89,13 +118,29 @@ export default function InsuranceLandingPage() {
       setError('נא להזין שם מלא');
       return;
     }
+    if (form.fullName.trim().length > 80) {
+      setError('השם ארוך מדי');
+      return;
+    }
     if (form.phone.trim().length < 7 || !/^[+\d\s\-()]+$/.test(form.phone.trim())) {
       setError('נא להזין מספר טלפון תקין');
+      return;
+    }
+    if (form.phone.trim().length > 25) {
+      setError('מספר הטלפון ארוך מדי');
       return;
     }
     const email = form.email.trim();
     if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
       setError('נא להזין כתובת אימייל תקינה');
+      return;
+    }
+    if (email.length > 120) {
+      setError('כתובת האימייל ארוכה מדי');
+      return;
+    }
+    if (form.notes.trim().length > 800) {
+      setError('ההערה ארוכה מדי');
       return;
     }
     if (!form.preferredTime) {
@@ -127,14 +172,7 @@ export default function InsuranceLandingPage() {
       });
       const body = await res.json().catch(() => ({}));
       if (!res.ok) {
-        const issueMessage = Array.isArray(body?.issues)
-          ? body.issues.find((issue: { message?: string }) => typeof issue?.message === 'string')?.message
-          : null;
-        setError(
-          (typeof issueMessage === 'string' && issueMessage) ||
-            (typeof body?.error === 'string' && body.error !== 'Invalid request body' ? body.error : null) ||
-            'אירעה שגיאה. נסו שוב.',
-        );
+        setError(hebrewSubmitError(body ?? {}));
         return;
       }
       setSuccess(true);
@@ -318,6 +356,7 @@ function FormCard({
           autoComplete="name"
           onChange={(e) => setForm((f) => ({ ...f, fullName: e.target.value }))}
           placeholder="השם המלא שלכם"
+          maxLength={80}
           className={styles.input}
         />
       </div>
@@ -335,6 +374,7 @@ function FormCard({
           value={form.phone}
           onChange={(e) => setForm((f) => ({ ...f, phone: e.target.value }))}
           placeholder="050-1234567"
+          maxLength={25}
           className={styles.input}
         />
       </div>
@@ -350,6 +390,7 @@ function FormCard({
           value={form.email}
           onChange={(e) => setForm((f) => ({ ...f, email: e.target.value }))}
           placeholder="name@example.com"
+          maxLength={120}
           className={styles.input}
         />
       </div>
@@ -389,6 +430,7 @@ function FormCard({
           onChange={(e) => setForm((f) => ({ ...f, notes: e.target.value }))}
           rows={3}
           placeholder="למשל: ביטוח בריאות, חידוש רכב, או בדיקה של פוליסה קיימת"
+          maxLength={800}
           className={styles.textarea}
         />
       </div>
